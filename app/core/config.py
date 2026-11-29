@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     SEARCH_RATE_LIMIT_USER: int = 60
     HOME_RATE_WINDOW_SECONDS: int = 60
 
+    # --- Favorit (per akun) ---
+    FAVORITE_RATE_LIMIT: int = 120
+    FAVORITE_RATE_WINDOW_SECONDS: int = 60
+
     # Aktifkan hanya jika app berada di belakang reverse proxy terpercaya (nginx, dll)
     TRUST_PROXY_HEADERS: bool = False
 

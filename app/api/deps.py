@@ -92,6 +92,15 @@ def home_rate_limit(
     )
 
 
+def favorite_rate_limit(user: UserOut = Depends(get_current_user)) -> None:
+    enforce_rate_limit(
+        f"rl:favorite:user:{user.id}",
+        settings.FAVORITE_RATE_LIMIT,
+        settings.FAVORITE_RATE_WINDOW_SECONDS,
+        fail_open=True,
+    )
+
+
 def require_roles(*roles: UserRole) -> Callable[..., UserOut]:
     """Contoh: Depends(require_roles(UserRole.ADMIN))"""
 

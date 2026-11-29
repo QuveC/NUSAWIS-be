@@ -165,6 +165,8 @@ def build_query(
 # Cursor = base64url(JSON {"s": sort, "v": [nilai kunci urutan baris terakhir]}).
 # Tidak perlu ditandatangani: memalsukan cursor hanya mengubah titik mulai halaman,
 # dan tamu sama sekali tidak boleh memakai cursor.
+# "s" juga dipakai daftar lain (mis. "favorites") supaya cursor dari satu daftar
+# ditolak di daftar lain.
 
 
 def _to_jsonable(value: Any) -> Any:
@@ -200,15 +202,16 @@ _CURSOR_PARSERS: dict[str, tuple[Callable[[Any], Any], ...]] = {
     "rating": (_finite_decimal, int, uuid.UUID),
     "newest": (datetime.fromisoformat, uuid.UUID),
     "relevance": (_finite_float, _finite_decimal, uuid.UUID),
+    "favorites": (datetime.fromisoformat, uuid.UUID),  # favorite_service
 }
 
 
-def encode_cursor(sort: SortOption, values: Sequence[Any]) -> str:
+def encode_cursor(sort: str, values: Sequence[Any]) -> str:
     payload = json.dumps({"s": sort, "v": [_to_jsonable(v) for v in values]}, separators=(",", ":"))
     return base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
 
 
-def decode_cursor(cursor: str, sort: SortOption) -> list[Any]:
+def decode_cursor(cursor: str, sort: str) -> list[Any]:
     try:
         raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
         data = json.loads(raw)

@@ -60,7 +60,7 @@ class DestinationFilters:
     crowd_levels: tuple[str, ...] = ()  # salah satu dari level ini (SEPI/SEDANG/RAMAI)
 
 # Hanya kolom yang dipakai DestinationCard yang di-SELECT (description, open_hours, dll. tidak).
-_CARD_COLUMNS = (
+CARD_COLUMNS = (
     Destination.id,
     Destination.name,
     Destination.slug,
@@ -285,7 +285,7 @@ def list_destination_cards(
 
     stmt = (
         select(Destination, *[key.label(f"sort_key_{i}") for i, key in enumerate(keys)])
-        .options(load_only(*_CARD_COLUMNS))
+        .options(load_only(*CARD_COLUMNS))
         .where(*conditions)
         .order_by(*[key.desc() if descending else key.asc() for key in keys])
         .limit(limit)

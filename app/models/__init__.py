@@ -1,3 +1,4 @@
+from app.models.favorite import Favorite
 from app.models.home import (
     Banner,
     Category,
@@ -17,5 +18,6 @@ __all__ = [
     "Destination",
     "DestinationPhoto",
     "District",
+    "Favorite",
     "User",
 ]
