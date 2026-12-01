@@ -3,7 +3,13 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_db, get_optional_user, home_rate_limit, rating_rate_limit
+from app.api.deps import (
+    get_current_user,
+    get_db,
+    get_optional_user,
+    home_rate_limit,
+    rating_rate_limit,
+)
 from app.core.config import settings
 from app.schemas.rating import MyRatingStatus, RatingIn, ReviewPage
 from app.schemas.user import UserOut
