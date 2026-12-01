@@ -8,6 +8,7 @@ from app.models.home import (
     DestinationPhoto,
     District,
 )
+from app.models.rating import Rating
 from app.models.user import User
 
 __all__ = [
@@ -19,5 +20,6 @@ __all__ = [
     "DestinationPhoto",
     "District",
     "Favorite",
+    "Rating",
     "User",
 ]

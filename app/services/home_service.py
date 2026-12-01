@@ -203,6 +203,7 @@ _CURSOR_PARSERS: dict[str, tuple[Callable[[Any], Any], ...]] = {
     "newest": (datetime.fromisoformat, uuid.UUID),
     "relevance": (_finite_float, _finite_decimal, uuid.UUID),
     "favorites": (datetime.fromisoformat, uuid.UUID),  # favorite_service
+    "reviews": (datetime.fromisoformat, uuid.UUID),  # rating_service
 }
 
 

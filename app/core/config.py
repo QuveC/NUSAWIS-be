@@ -76,6 +76,14 @@ class Settings(BaseSettings):
     FAVORITE_RATE_LIMIT: int = 120
     FAVORITE_RATE_WINDOW_SECONDS: int = 60
 
+    # --- Rating & ulasan ---
+    RATING_COMMENT_MAX_LENGTH: int = 1000
+    # Endpoint /users/me/ratings (lihat, beri/ubah, hapus rating saya), per akun.
+    RATING_RATE_LIMIT: int = 60
+    RATING_RATE_WINDOW_SECONDS: int = 60
+    REVIEW_PAGE_SIZE: int = 10
+    REVIEW_MAX_PAGE_SIZE: int = 50
+
     # Aktifkan hanya jika app berada di belakang reverse proxy terpercaya (nginx, dll)
     TRUST_PROXY_HEADERS: bool = False
 

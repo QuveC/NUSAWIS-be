@@ -101,6 +101,15 @@ def favorite_rate_limit(user: UserOut = Depends(get_current_user)) -> None:
     )
 
 
+def rating_rate_limit(user: UserOut = Depends(get_current_user)) -> None:
+    enforce_rate_limit(
+        f"rl:rating:user:{user.id}",
+        settings.RATING_RATE_LIMIT,
+        settings.RATING_RATE_WINDOW_SECONDS,
+        fail_open=True,
+    )
+
+
 def require_roles(*roles: UserRole) -> Callable[..., UserOut]:
     """Contoh: Depends(require_roles(UserRole.ADMIN))"""
 
