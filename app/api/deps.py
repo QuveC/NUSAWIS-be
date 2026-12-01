@@ -110,6 +110,15 @@ def rating_rate_limit(user: UserOut = Depends(get_current_user)) -> None:
     )
 
 
+def business_rate_limit(user: UserOut = Depends(get_current_user)) -> None:
+    enforce_rate_limit(
+        f"rl:business:user:{user.id}",
+        settings.BUSINESS_RATE_LIMIT,
+        settings.BUSINESS_RATE_WINDOW_SECONDS,
+        fail_open=True,
+    )
+
+
 def require_roles(*roles: UserRole) -> Callable[..., UserOut]:
     """Contoh: Depends(require_roles(UserRole.ADMIN))"""
 

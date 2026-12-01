@@ -84,6 +84,13 @@ class Settings(BaseSettings):
     REVIEW_PAGE_SIZE: int = 10
     REVIEW_MAX_PAGE_SIZE: int = 50
 
+    # --- Pendaftaran usaha ---
+    BUSINESS_DESCRIPTION_MAX_LENGTH: int = 2000
+    BUSINESS_HISTORY_LIMIT: int = 50  # maks. pengajuan yang ditampilkan di "usaha saya"
+    # Endpoint /businesses (ajukan, lihat status), per akun.
+    BUSINESS_RATE_LIMIT: int = 30
+    BUSINESS_RATE_WINDOW_SECONDS: int = 60
+
     # Aktifkan hanya jika app berada di belakang reverse proxy terpercaya (nginx, dll)
     TRUST_PROXY_HEADERS: bool = False
 
