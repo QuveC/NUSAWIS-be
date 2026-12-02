@@ -7,6 +7,7 @@
 --   3. sql/003  index daftar ulasan (rating)
 --   4. sql/004  index pendaftaran usaha ("satu usaha per user")
 --   5. index home/search/filter/keramaian (sama dengan migrasi Alembic 0001-0003)
+--   6. sql/005  kolom destinations.quality_score + extension pg_trgm
 --
 -- Cara pakai: buka di DBeaver (koneksi database "nusawis"),
 --             lalu Execute SQL Script (Alt+X).
@@ -113,6 +114,30 @@ CREATE INDEX IF NOT EXISTS ix_destinations_facilities
 CREATE INDEX IF NOT EXISTS ix_crowd_status_level
     ON crowd_status (level, updated_at);
 
+-- ---------------------------------------------------------------------
+-- 6. Skor kualitas fuzzy + pencarian cadangan (sql/005)
+--    SDD 7.4: destinations.quality_score 0-100 (50 = belum ada rating).
+--    SDD 7.1: fallback similarity(name, q) butuh extension pg_trgm.
+-- ---------------------------------------------------------------------
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+ALTER TABLE destinations
+    ADD COLUMN IF NOT EXISTS quality_score NUMERIC(5, 2) NOT NULL DEFAULT 50;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'ck_destinations_quality_score_range'
+    ) THEN
+        ALTER TABLE destinations
+            ADD CONSTRAINT ck_destinations_quality_score_range
+            CHECK (quality_score BETWEEN 0 AND 100);
+    END IF;
+END $$;
+
+COMMENT ON COLUMN destinations.quality_score IS
+    'Skor kualitas fuzzy Sugeno 0-100 dari avg_rating & rating_count (SDD 7.4). 50 = belum ada rating.';
+
 COMMIT;
 
 
@@ -136,8 +161,8 @@ COMMIT;
 
 
 -- ---------------------------------------------------------------------
--- Membatalkan index (tabel destination_photos & kolom favorites.created_at
--- tidak ikut dihapus; lihat bagian bawah sql/001 dan sql/002):
+-- Membatalkan index (tabel destination_photos, kolom favorites.created_at, dan
+-- quality_score/pg_trgm tidak ikut dihapus; lihat bagian bawah sql/001, 002, 005):
 -- ---------------------------------------------------------------------
 -- DROP INDEX IF EXISTS ix_crowd_status_level;
 -- DROP INDEX IF EXISTS ix_destinations_facilities;

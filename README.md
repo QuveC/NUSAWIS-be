@@ -31,9 +31,14 @@ uvicorn app.main:app --reload
 
 Dokumentasi API tersedia di `http://127.0.0.1:8000/docs`.
 
-## Migrasi database
+## Perubahan database
+
+Struktur tabel diubah lewat script bernomor di folder `sql/` (dijalankan di DBeaver,
+Execute SQL Script / Alt+X). Untuk database baru cukup jalankan
+`sql/semua_perubahan_schema.sql`, lalu (opsional) `sql/dummy_data.sql` untuk data contoh.
+
+## Test
 
 ```bash
-alembic revision --autogenerate -m "pesan migrasi"
-alembic upgrade head
+venv\Scripts\python -m pytest -q
 ```

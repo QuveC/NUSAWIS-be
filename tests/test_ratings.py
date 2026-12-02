@@ -9,8 +9,9 @@ from sqlalchemy import func, select, update
 from app.core.config import settings
 from app.models.destination import DataStatus, Destination
 from app.models.rating import Rating
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 from app.services.fuzzy_rating import quality_score, trapezoid
+from app.services.rating_service import recompute_all_quality_scores
 from tests.helpers import API, auth_headers, error_of, seed_destinations
 
 
@@ -147,3 +148,27 @@ def test_cannot_rate_unpublished_or_missing_destination(client, db_session):
     r = client.post(url("bukan-uuid"), json={"score": 5}, headers=headers)
     assert r.status_code == 422 and "destination_id" in error_of(r)["details"]
     assert rating_rows(db_session) == 0
+
+
+# ---------------- Hitung ulang semua (perawatan, sql/005) ----------------
+
+
+def test_recompute_all_quality_scores(db_session):
+    target = fresh_destination(db_session)
+    users = [User(name=f"U{i}", email=f"u{i}@x.test", password_hash="x", role=UserRole.USER) for i in range(2)]
+    db_session.add_all(users)
+    db_session.flush()
+    # Rating dimasukkan langsung (seperti dummy_data.sql): ringkasan destinasi belum ikut berubah.
+    db_session.add_all(
+        [Rating(user_id=users[0].id, destination_id=target.id, score=4),
+         Rating(user_id=users[1].id, destination_id=target.id, score=5)]
+    )  # fmt: skip
+    db_session.commit()
+
+    updated = recompute_all_quality_scores(db_session)
+
+    assert updated == db_session.scalar(select(func.count()).select_from(Destination))
+    db_session.refresh(target)
+    assert target.avg_rating == Decimal("4.50")
+    assert target.rating_count == 2
+    assert float(target.quality_score) == quality_score(4.5, 2)

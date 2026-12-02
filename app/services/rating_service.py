@@ -53,3 +53,23 @@ def rate_destination(
         ),
     )
     return result, is_new
+
+
+def recompute_all_quality_scores(db: Session) -> int:
+    """Hitung ulang avg_rating, rating_count, dan quality_score SEMUA destinasi.
+
+    Untuk perawatan, bukan endpoint: dipakai sekali setelah kolom quality_score
+    ditambahkan (sql/005) atau setelah data rating diisi langsung lewat SQL.
+    Return jumlah destinasi yang diperbarui.
+    """
+    try:
+        destination_ids = crud_rating.all_destination_ids(db)
+        for destination_id in destination_ids:
+            avg_rating, rating_count = crud_rating.summarize(db, destination_id)
+            score = quality_score(float(avg_rating), rating_count)
+            crud_rating.save_summary(db, destination_id, avg_rating, rating_count, score)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return len(destination_ids)

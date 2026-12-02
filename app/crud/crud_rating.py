@@ -73,3 +73,7 @@ def save_summary(
         )
         .execution_options(synchronize_session="fetch")
     )
+
+
+def all_destination_ids(db: Session) -> list[uuid.UUID]:
+    return list(db.scalars(select(Destination.id).order_by(Destination.id)))
