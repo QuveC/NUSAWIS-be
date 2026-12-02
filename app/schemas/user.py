@@ -64,14 +64,6 @@ class LoginRequest(BaseModel):
     _norm_email = field_validator("email")(_normalize_email)
 
 
-class RefreshRequest(BaseModel):
-    refresh_token: str = Field(min_length=1, max_length=2048)
-
-
-class LogoutRequest(BaseModel):
-    refresh_token: str | None = Field(default=None, max_length=2048)
-
-
 class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -100,18 +92,3 @@ class UserOut(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
-
-
-class TokenPair(BaseModel):
-    access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
-    expires_in: int  # detik, umur access token
-
-
-class AuthResponse(TokenPair):
-    user: UserOut
-
-
-class Message(BaseModel):
-    message: str

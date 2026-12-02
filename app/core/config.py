@@ -1,3 +1,5 @@
+"""Semua pengaturan aplikasi. Nilai bisa ditimpa lewat file .env atau environment variable."""
+
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -6,95 +8,51 @@ DEFAULT_SECRET_KEY = "change-this-secret-key-in-production"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     PROJECT_NAME: str = "NUSAWIS API"
-    API_V1_PREFIX: str = "/api/v1"
-
+    API_V1_PREFIX: str = "/api/v1"  # SDD 8.1
     DATABASE_URL: str = "sqlite:///./nusawis.db"
+    REDIS_URL: str = "redis://localhost:6379/0"
 
-    # --- JWT ---
+    # --- Login & sesi (SDD ADR-03: JWT di cookie httpOnly, Secure, SameSite) ---
     SECRET_KEY: str = DEFAULT_SECRET_KEY
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
-    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     JWT_ISSUER: str = "nusawis-api"
     JWT_AUDIENCE: str = "nusawis-client"
-
-    # --- Password hashing ---
+    SESSION_EXPIRE_MINUTES: int = 1440  # sesi kedaluwarsa otomatis setelah 1 hari
+    COOKIE_NAME: str = "access_token"
+    COOKIE_SECURE: bool = True  # hanya dikirim lewat HTTPS (localhost tetap boleh di browser)
+    COOKIE_SAMESITE: str = "lax"
     BCRYPT_ROUNDS: int = 12
 
-    # --- Redis ---
-    REDIS_URL: str = "redis://localhost:6379/0"
-    # False = kalau Redis mati, rate limiter & pengecekan token ditolak (503).
-    # Lebih aman untuk produksi. Set True hanya untuk development.
+    # --- Pembatasan percobaan login (SDD 9.2) ---
+    LOGIN_RATE_LIMIT: int = 10  # percobaan per IP ...
+    LOGIN_RATE_WINDOW_SECONDS: int = 60  # ... per 60 detik
+    LOGIN_MAX_FAILED_ATTEMPTS: int = 5  # gagal 5x berturut-turut -> akun dikunci
+    LOGIN_LOCKOUT_SECONDS: int = 900  # selama 15 menit
+    # False = kalau Redis mati, login ditolak (503) supaya pembatasan tidak bisa dilewati.
     REDIS_FAIL_OPEN: bool = False
-    USER_CACHE_TTL_SECONDS: int = 300
 
-    # --- Rate limit (per IP, sliding window) ---
-    LOGIN_RATE_LIMIT: int = 10
-    LOGIN_RATE_WINDOW_SECONDS: int = 60
-    REGISTER_RATE_LIMIT: int = 5
-    REGISTER_RATE_WINDOW_SECONDS: int = 3600
-    REFRESH_RATE_LIMIT: int = 30
-    REFRESH_RATE_WINDOW_SECONDS: int = 60
+    # --- Cache Redis ---
+    USER_CACHE_TTL_SECONDS: int = 300  # data user untuk cek login tiap request
+    SEARCH_CACHE_TTL_SECONDS: int = 300  # SDD 7.1: hasil pencarian di-cache 5 menit
 
-    # --- Lockout per akun (brute force ke satu email) ---
-    LOGIN_MAX_FAILED_ATTEMPTS: int = 5
-    LOGIN_LOCKOUT_SECONDS: int = 900
+    # --- Daftar & pencarian destinasi (SDD 7.1 - 7.3) ---
+    PAGE_SIZE: int = 20  # SDD 7.2: default 20 ...
+    MAX_PAGE_SIZE: int = 50  # ... maksimal 50 per halaman
+    SEARCH_MAX_LENGTH: int = 100  # SDD 7.1: kata kunci maksimal 100 karakter
+    SEARCH_TS_CONFIG: str = "indonesian"  # harus sama dengan kolom search_vector (D-11)
+    TRIGRAM_THRESHOLD: float = 0.3  # SDD 7.1: fallback similarity(name, q) > 0.3
+    CROWD_STALE_HOURS: float = 6  # SDD 7.3: data > 6 jam = belum diperbarui
 
-    # --- Home & pencarian destinasi ---
-    # Cache Redis (stale-while-revalidate): data dianggap segar selama TTL, lalu masih boleh
-    # disajikan selama STALE_GRACE sambil SATU worker memperbarui di belakang.
-    HOME_CACHE_TTL_SECONDS: int = 300  # ringkasan home: banner, kategori, kecamatan, unggulan
-    DESTINATION_LIST_CACHE_TTL_SECONDS: int = 120  # daftar & hasil pencarian
-    CACHE_STALE_GRACE_SECONDS: int = 300
-    HOME_HTTP_MAX_AGE_SECONDS: int = 30  # Cache-Control untuk browser / CDN
-
-    # Keramaian: data yang tidak diperbarui lebih dari sekian jam dianggap tidak diketahui.
-    CROWD_STALE_HOURS: float = 6
-    # Hasil yang memakai filter keramaian di-cache lebih singkat karena datanya cepat berubah.
-    CROWD_LIST_CACHE_TTL_SECONDS: int = 30
-
-    GUEST_PREVIEW_LIMIT: int = 6  # jumlah destinasi yang boleh dilihat tamu (belum login)
-    FEATURED_LIMIT: int = 6
-    DESTINATION_PAGE_SIZE: int = 20
-    DESTINATION_MAX_PAGE_SIZE: int = 50
-
-    # Rate limit endpoint /home (per IP untuk tamu, per akun untuk user login)
-    HOME_RATE_LIMIT_GUEST: int = 60
-    HOME_RATE_LIMIT_USER: int = 240
-    SEARCH_RATE_LIMIT_GUEST: int = 20
-    SEARCH_RATE_LIMIT_USER: int = 60
-    HOME_RATE_WINDOW_SECONDS: int = 60
-
-    # --- Favorit (per akun) ---
-    FAVORITE_RATE_LIMIT: int = 120
-    FAVORITE_RATE_WINDOW_SECONDS: int = 60
-
-    # --- Rating & ulasan ---
+    # --- Validasi input ---
     RATING_COMMENT_MAX_LENGTH: int = 1000
-    # Endpoint /users/me/ratings (lihat, beri/ubah, hapus rating saya), per akun.
-    RATING_RATE_LIMIT: int = 60
-    RATING_RATE_WINDOW_SECONDS: int = 60
-    REVIEW_PAGE_SIZE: int = 10
-    REVIEW_MAX_PAGE_SIZE: int = 50
-
-    # --- Pendaftaran usaha ---
     BUSINESS_DESCRIPTION_MAX_LENGTH: int = 2000
-    BUSINESS_HISTORY_LIMIT: int = 50  # maks. pengajuan yang ditampilkan di "usaha saya"
-    # Endpoint /businesses (ajukan, lihat status), per akun.
-    BUSINESS_RATE_LIMIT: int = 30
-    BUSINESS_RATE_WINDOW_SECONDS: int = 60
 
-    # Aktifkan hanya jika app berada di belakang reverse proxy terpercaya (nginx, dll)
-    TRUST_PROXY_HEADERS: bool = False
-
-    CORS_ORIGINS: str = "*"
+    # --- Lain-lain ---
+    TRUST_PROXY_HEADERS: bool = False  # True hanya kalau di belakang reverse proxy (nginx)
+    CORS_ORIGINS: str = "*"  # isi alamat frontend, mis. http://localhost:3000
 
     @property
     def cors_origins(self) -> list[str]:

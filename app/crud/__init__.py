@@ -1,3 +1,1 @@
-from app.crud import crud_home, crud_user
-
-__all__ = ["crud_home", "crud_user"]
+"""Query database. Fungsi di sini tidak berisi aturan bisnis."""

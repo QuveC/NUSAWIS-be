@@ -3,7 +3,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.cache import cache_delete, cache_get, cache_set, user_cache_key
+from app.core.cache import cache_delete, cache_get, cache_user, user_cache_key
 from app.core.security import hash_password
 from app.models.user import User, UserRole
 from app.schemas.user import RegisterRequest, UserOut, UserUpdate
@@ -18,7 +18,7 @@ def get_by_email(db: Session, email: str) -> User | None:
 
 
 def get_cached(db: Session, user_id: uuid.UUID) -> UserOut | None:
-    """Ambil data user dari Redis; kalau miss, ambil dari DB lalu simpan ke cache."""
+    """Data user untuk cek login di setiap request. Diambil dari Redis dulu, baru DB."""
     cached = cache_get(user_cache_key(user_id))
     if cached is not None:
         try:
@@ -30,12 +30,8 @@ def get_cached(db: Session, user_id: uuid.UUID) -> UserOut | None:
     if user is None:
         return None
     data = UserOut.model_validate(user)
-    cache_set(user_cache_key(user_id), data.model_dump(mode="json"))
+    cache_user(user_id, data.model_dump(mode="json"))
     return data
-
-
-def invalidate_cache(user_id: uuid.UUID) -> None:
-    cache_delete(user_cache_key(user_id))
 
 
 def create(db: Session, payload: RegisterRequest) -> User:
@@ -43,7 +39,7 @@ def create(db: Session, payload: RegisterRequest) -> User:
         name=payload.name,
         email=payload.email,
         password_hash=hash_password(payload.password),
-        role=UserRole.USER,  # role tidak pernah diambil dari input publik
+        role=UserRole.USER,  # role tidak pernah diambil dari input
         is_active=True,
     )
     db.add(user)
@@ -57,13 +53,11 @@ def update(db: Session, user: User, payload: UserUpdate) -> User:
         setattr(user, field, value)
     db.commit()
     db.refresh(user)
-    invalidate_cache(user.id)
+    cache_delete(user_cache_key(user.id))
     return user
 
 
-def set_password(db: Session, user: User, new_password: str) -> User:
+def set_password(db: Session, user: User, new_password: str) -> None:
     user.password_hash = hash_password(new_password)
     db.commit()
-    db.refresh(user)
-    invalidate_cache(user.id)
-    return user
+    cache_delete(user_cache_key(user.id))

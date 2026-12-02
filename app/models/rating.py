@@ -22,17 +22,13 @@ def _utcnow() -> datetime:
 
 
 class Rating(Base):
-    """Rating + ulasan user untuk satu destinasi. Satu baris per (user, destinasi).
-
-    Tabel sudah ada di database; index daftar ulasan dibuat lewat
-    sql/003_ratings_index.sql. Definisi di sini harus sama.
-    """
+    """Rating 1-5 + ulasan. Satu rating per user per wisata (SDD 5.3)."""
 
     __tablename__ = "ratings"
     __table_args__ = (
         UniqueConstraint("user_id", "destination_id", name="ratings_user_id_destination_id_key"),
         CheckConstraint("score >= 1 AND score <= 5", name="ratings_score_check"),
-        Index("ix_ratings_destination_created", "destination_id", "created_at", "id"),
+        Index("ix_ratings_destination", "destination_id"),  # SDD 5.4
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -46,8 +42,6 @@ class Rating(Base):
     )
     score: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     comment: Mapped[str | None] = mapped_column(Text)
-    # Diisi app supaya presisinya sama di Postgres & SQLite (ikut jadi kunci cursor).
-    # Tidak berubah saat rating diedit: posisi ulasan di daftar tetap.
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
     )

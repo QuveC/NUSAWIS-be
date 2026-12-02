@@ -1,31 +1,26 @@
+"""Dependency FastAPI yang dipakai banyak endpoint: koneksi DB, user login, cek role."""
+
 import uuid
 from collections.abc import Callable
 
 import jwt
-from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends
+from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.core.rate_limit import enforce_rate_limit, get_client_ip
-from app.core.security import decode_token
+from app.core.errors import Forbidden, Unauthorized
+from app.core.security import decode_session_token
 from app.core.token_store import is_token_revoked
 from app.crud import crud_user
 from app.models.user import UserRole
 from app.schemas.user import UserOut
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_PREFIX}/auth/token")
-# Sama seperti di atas tapi tidak error kalau header Authorization tidak ada (tamu).
-oauth2_scheme_optional = OAuth2PasswordBearer(
-    tokenUrl=f"{settings.API_V1_PREFIX}/auth/token", auto_error=False
-)
-
-credentials_exception = HTTPException(
-    status_code=status.HTTP_401_UNAUTHORIZED,
-    detail="Token tidak valid atau sudah kedaluwarsa",
-    headers={"WWW-Authenticate": "Bearer"},
-)
+# Token sesi dibaca dari cookie httpOnly (SDD ADR-03). Header "Authorization: Bearer"
+# juga diterima, untuk pengujian lewat Postman / Swagger.
+session_cookie = APIKeyCookie(name=settings.COOKIE_NAME, auto_error=False)
+bearer_token = HTTPBearer(auto_error=False)
 
 
 def get_db():
@@ -36,97 +31,48 @@ def get_db():
         db.close()
 
 
-def get_token_payload(token: str = Depends(oauth2_scheme)) -> dict:
+def get_session_claims(
+    cookie: str | None = Depends(session_cookie),
+    bearer: HTTPAuthorizationCredentials | None = Depends(bearer_token),
+) -> dict:
+    """Isi token sesi yang masih berlaku. Tidak login / sesi habis -> 401."""
+    token = cookie or (bearer.credentials if bearer else None)
+    if not token:
+        raise Unauthorized("Silakan login terlebih dahulu")
     try:
-        payload = decode_token(token, "access")
+        claims = decode_session_token(token)
     except jwt.PyJWTError:
-        raise credentials_exception
-    if is_token_revoked(payload):
-        raise credentials_exception
-    return payload
+        raise Unauthorized("Sesi tidak valid atau sudah kedaluwarsa, silakan login ulang")
+    if is_token_revoked(claims):
+        raise Unauthorized("Sesi sudah berakhir, silakan login ulang")
+    return claims
 
 
 def get_current_user(
-    payload: dict = Depends(get_token_payload), db: Session = Depends(get_db)
+    claims: dict = Depends(get_session_claims), db: Session = Depends(get_db)
 ) -> UserOut:
     try:
-        user_id = uuid.UUID(payload["sub"])
-    except (KeyError, ValueError):
-        raise credentials_exception
-
-    user = crud_user.get_cached(db, user_id)
+        user = crud_user.get_cached(db, uuid.UUID(claims["sub"]))
+    except ValueError:
+        user = None
     if user is None:
-        raise credentials_exception
+        raise Unauthorized("Sesi tidak valid, silakan login ulang")
     if not user.is_active:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Akun tidak aktif")
+        raise Forbidden("Akun tidak aktif")
     return user
 
 
-def get_optional_user(
-    token: str | None = Depends(oauth2_scheme_optional), db: Session = Depends(get_db)
-) -> UserOut | None:
-    """Untuk endpoint yang boleh diakses tamu.
-
-    - Tanpa header Authorization -> None (tamu).
-    - Ada token tapi tidak valid/kedaluwarsa -> 401, supaya frontend tahu harus refresh
-      token (bukan diam-diam diperlakukan sebagai tamu).
-    """
-    if not token:
-        return None
-    return get_current_user(get_token_payload(token), db)
-
-
-def rate_limit_identity(request: Request, user: UserOut | None) -> str:
-    """User login dibatasi per akun (adil untuk yang satu jaringan/NAT), tamu per IP."""
-    return f"user:{user.id}" if user else f"ip:{get_client_ip(request)}"
-
-
-def home_rate_limit(
-    request: Request, user: UserOut | None = Depends(get_optional_user)
-) -> None:
-    enforce_rate_limit(
-        f"rl:home:{rate_limit_identity(request, user)}",
-        settings.HOME_RATE_LIMIT_USER if user else settings.HOME_RATE_LIMIT_GUEST,
-        settings.HOME_RATE_WINDOW_SECONDS,
-        fail_open=True,
-    )
-
-
-def favorite_rate_limit(user: UserOut = Depends(get_current_user)) -> None:
-    enforce_rate_limit(
-        f"rl:favorite:user:{user.id}",
-        settings.FAVORITE_RATE_LIMIT,
-        settings.FAVORITE_RATE_WINDOW_SECONDS,
-        fail_open=True,
-    )
-
-
-def rating_rate_limit(user: UserOut = Depends(get_current_user)) -> None:
-    enforce_rate_limit(
-        f"rl:rating:user:{user.id}",
-        settings.RATING_RATE_LIMIT,
-        settings.RATING_RATE_WINDOW_SECONDS,
-        fail_open=True,
-    )
-
-
-def business_rate_limit(user: UserOut = Depends(get_current_user)) -> None:
-    enforce_rate_limit(
-        f"rl:business:user:{user.id}",
-        settings.BUSINESS_RATE_LIMIT,
-        settings.BUSINESS_RATE_WINDOW_SECONDS,
-        fail_open=True,
-    )
-
-
 def require_roles(*roles: UserRole) -> Callable[..., UserOut]:
-    """Contoh: Depends(require_roles(UserRole.ADMIN))"""
+    """Batasi endpoint ke role tertentu (SDD 9.1). Role lain -> 403."""
 
-    def checker(user: UserOut = Depends(get_current_user)) -> UserOut:
+    def check_role(user: UserOut = Depends(get_current_user)) -> UserOut:
         if user.role not in roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Akses ditolak"
-            )
+            raise Forbidden("Fitur ini tidak tersedia untuk peran akun kamu")
         return user
 
-    return checker
+    return check_role
+
+
+# SDD 9.1: rating, favorit, dan ajukan usaha hanya untuk User (termasuk Pelaku Usaha,
+# yang tetap ber-role USER). Pengelola & Admin tidak.
+only_user = require_roles(UserRole.USER)

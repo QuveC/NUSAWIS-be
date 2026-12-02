@@ -18,7 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
-from app.models.home import Category
+from app.models.destination import Category
 
 
 def _utcnow() -> datetime:
@@ -37,19 +37,15 @@ _ACTIVE_WHERE = text("status IN ('PENDING', 'APPROVED')")
 
 
 class Business(Base):
-    """Pengajuan / data usaha milik user.
-
-    Tabel sudah ada di database; index dibuat lewat sql/004_businesses_owner.sql.
-    Definisi di sini harus sama.
-    """
+    """Pengajuan usaha milik user (SDD 5.2). Diverifikasi Pengelola."""
 
     __tablename__ = "businesses"
     __table_args__ = (
         CheckConstraint(
             "status <> 'REJECTED' OR reject_reason IS NOT NULL", name="businesses_check"
         ),
-        # Aturan "satu usaha per user": paling banyak satu baris PENDING/APPROVED per owner.
-        # Dijamin database, jadi dua request bersamaan tidak bisa sama-sama lolos.
+        # Aturan tim (1 Des 2026): paling banyak satu usaha PENDING/APPROVED per user.
+        # Dijaga database, jadi dua request bersamaan tidak bisa sama-sama lolos.
         Index(
             "ux_businesses_owner_active",
             "owner_id",
@@ -57,7 +53,7 @@ class Business(Base):
             postgresql_where=_ACTIVE_WHERE,
             sqlite_where=_ACTIVE_WHERE,
         ),
-        Index("ix_businesses_owner_created", "owner_id", "created_at"),
+        Index("ix_businesses_status_created", "status", "created_at"),  # SDD 5.4
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.config import settings
+from app.schemas.text import clean_multiline
 
 
 class RatingIn(BaseModel):
@@ -11,54 +12,27 @@ class RatingIn(BaseModel):
     comment: str | None = Field(
         default=None,
         max_length=settings.RATING_COMMENT_MAX_LENGTH,
-        description="Ulasan (opsional). Kosong / spasi saja = tanpa ulasan.",
+        description="Ulasan (opsional)",
     )
 
-    @field_validator("comment")
-    @classmethod
-    def _clean_comment(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        # Rapikan spasi di awal/akhir & baris kosong berlebih, tapi pertahankan baris baru.
-        lines = [" ".join(line.split()) for line in value.strip().splitlines()]
-        cleaned = "\n".join(lines)
-        while "\n\n\n" in cleaned:
-            cleaned = cleaned.replace("\n\n\n", "\n\n")
-        return cleaned or None
+    _clean_comment = field_validator("comment")(clean_multiline)
 
 
-class MyRating(BaseModel):
+class RatingOut(BaseModel):
     score: int
     comment: str | None
-    created_at: datetime
+    created_at: datetime = Field(description="Waktu pertama kali memberi rating")
 
 
-class RatingSummary(BaseModel):
-    avg_rating: float = Field(description="Rata-rata bintang destinasi (0 kalau belum ada rating)")
-    rating_count: int
-
-
-class MyRatingStatus(RatingSummary):
-    destination_id: uuid.UUID
-    my_rating: MyRating | None = Field(description="null = saya belum memberi rating")
-
-
-class ReviewOut(BaseModel):
+class DestinationRatingSummary(BaseModel):
     id: uuid.UUID
-    user_name: str
-    score: int
-    comment: str | None
-    created_at: datetime
+    avg_rating: float
+    rating_count: int
+    quality_score: float = Field(description="Skor kualitas fuzzy 0-100 (SDD 7.4)")
 
 
-class ReviewPage(BaseModel):
-    items: list[ReviewOut] = Field(description="Urut dari yang terbaru")
-    total: int | None = Field(
-        description="Jumlah seluruh ulasan. Hanya dihitung di halaman pertama (tanpa cursor)."
-    )
-    limit: int
-    has_more: bool
-    next_cursor: str | None = Field(description="Kirim sebagai ?cursor= untuk halaman berikutnya")
-    locked: bool = Field(
-        default=False, description="Tamu: true kalau masih ada ulasan lain (login untuk melihat)"
-    )
+class RatingResult(BaseModel):
+    """Rating saya + ringkasan rating destinasi setelah diperbarui."""
+
+    rating: RatingOut
+    destination: DestinationRatingSummary

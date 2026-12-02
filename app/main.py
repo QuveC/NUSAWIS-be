@@ -1,21 +1,25 @@
+"""Titik masuk aplikasi. Jalankan: venv\\Scripts\\fastapi dev app/main.py"""
+
 import logging
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import models  # noqa: F401  (memastikan model terdaftar sebelum create_all)
+from app import models  # noqa: F401  (semua model harus terdaftar sebelum create_all)
 from app.api.v1.api import api_router
 from app.core.config import DEFAULT_SECRET_KEY, settings
 from app.core.database import Base, engine
+from app.core.errors import register_error_handlers
 
+# Membuat tabel yang BELUM ada saja (tidak mengubah tabel yang sudah ada).
+# Perubahan struktur tabel dilakukan lewat script di folder sql/.
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title=settings.PROJECT_NAME)
+register_error_handlers(app)  # format error seragam (SDD 8.1)
 
 if settings.SECRET_KEY == DEFAULT_SECRET_KEY or len(settings.SECRET_KEY) < 32:
-    logging.getLogger(__name__).warning(
-        "SECRET_KEY masih default/terlalu pendek! Ganti di .env sebelum production."
-    )
+    logging.getLogger(__name__).warning("SECRET_KEY masih default/terlalu pendek! Ganti di .env.")
 
 
 @app.middleware("http")
@@ -29,6 +33,8 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+# Cookie sesi hanya ikut terkirim lintas domain kalau CORS_ORIGINS diisi alamat frontend
+# (bukan "*"), karena browser melarang credentials untuk origin "*".
 origins = settings.cors_origins
 app.add_middleware(
     CORSMiddleware,

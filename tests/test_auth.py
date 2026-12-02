@@ -1,163 +1,132 @@
+"""Register, login (cookie), logout, profil, ganti password, format error."""
+
+import jwt
+
 from app.core.cache import user_cache_key
 from app.core.config import settings
-
-API = "/api/v1"
-PASSWORD = "Rahasia#123"
+from tests.helpers import API, PASSWORD, auth_headers, error_of, login, register
 
 
-def register(client, email="tester@example.com", password=PASSWORD, **extra):
-    return client.post(
-        f"{API}/auth/register",
-        json={"name": "Tester", "email": email, "password": password, **extra},
-    )
-
-
-def login(client, email="tester@example.com", password=PASSWORD):
-    return client.post(f"{API}/auth/login", json={"email": email, "password": password})
-
-
-def auth(token):
-    return {"Authorization": f"Bearer {token}"}
-
-
-def test_register_login_me(client, redis_client):
-    r = register(client, email="Tester@Example.com")
-    assert r.status_code == 201
-    body = r.json()
-    assert body["email"] == "tester@example.com"
-    assert body["role"] == "USER"
-    assert "password" not in body and "password_hash" not in body
+def test_register_login_and_profile_with_cookie(client):
+    r = register(client)
+    assert r.status_code == 201, r.text
+    assert r.json()["role"] == "USER"
+    assert "password_hash" not in r.json()
 
     r = login(client)
     assert r.status_code == 200
-    data = r.json()
-    assert data["token_type"] == "bearer"
-    assert data["refresh_token"]
-    assert data["user"]["name"] == "Tester"
-    assert r.headers["cache-control"] == "no-store"
-
-    r = client.get(f"{API}/users/me", headers=auth(data["access_token"]))
-    assert r.status_code == 200
     assert r.json()["email"] == "tester@example.com"
-    # profil tersimpan di cache Redis
-    assert redis_client.get(user_cache_key(body["id"])) is not None
+    assert "access_token" not in r.json()  # token tidak dikirim di body (SDD ADR-03)
+
+    cookie = r.headers["set-cookie"].lower()
+    assert "access_token=" in cookie
+    assert "httponly" in cookie and "samesite=lax" in cookie and "path=/" in cookie
+
+    # Cookie otomatis dikirim client di request berikutnya.
+    me = client.get(f"{API}/users/me")
+    assert me.status_code == 200 and me.json()["email"] == "tester@example.com"
 
 
-def test_register_rejects_weak_password_and_role_injection(client):
-    assert register(client, password="password").status_code == 422
-    assert register(client, role="admin").status_code == 422
+def test_bearer_header_also_accepted(client):
+    headers = auth_headers(client)
+    assert client.get(f"{API}/users/me").status_code == 401  # cookie sudah dikosongkan
+    assert client.get(f"{API}/users/me", headers=headers).status_code == 200
+
+
+def test_register_validation(client):
+    r = register(client, password="lemah")
+    assert r.status_code == 422
+    error = error_of(r)
+    assert error["code"] == "VALIDATION_FAILED"
+    assert "password" in error["details"]
+
+    r = register(client, role="ADMIN")  # field role tidak boleh diisi
+    assert r.status_code == 422 and "role" in error_of(r)["details"]
 
 
 def test_register_duplicate_email(client):
-    assert register(client).status_code == 201
-    assert register(client, email="TESTER@example.com").status_code == 409
-
-
-def test_login_wrong_password_and_unknown_email_same_message(client):
     register(client)
-    r1 = login(client, password="Salah#1234")
-    r2 = login(client, email="nobody@example.com")
-    assert r1.status_code == r2.status_code == 401
-    assert r1.json()["detail"] == r2.json()["detail"]
+    r = register(client, email="TESTER@example.com")
+    assert r.status_code == 409
+    assert error_of(r) == {"code": "CONFLICT", "message": "Email sudah terdaftar", "details": {}}
 
 
-def test_account_lockout(client):
+def test_wrong_password_and_unknown_email_same_message(client):
+    register(client)
+    wrong = login(client, password="Salah#1234")
+    unknown = login(client, email="tidakada@example.com")
+    assert wrong.status_code == unknown.status_code == 401
+    assert error_of(wrong)["message"] == error_of(unknown)["message"] == "Email atau password salah"
+
+
+def test_account_locked_after_5_failed_logins(client):
     register(client)
     for _ in range(settings.LOGIN_MAX_FAILED_ATTEMPTS):
         assert login(client, password="Salah#1234").status_code == 401
-    r = login(client)  # password benar pun ditolak saat terkunci
+    r = login(client)  # password benar pun ditolak selama dikunci
     assert r.status_code == 429
-    assert "retry-after" in r.headers
+    assert error_of(r)["code"] == "TOO_MANY_REQUESTS"
+    assert int(r.headers["Retry-After"]) > 0
 
 
-def test_login_rate_limit_per_ip(client):
+def test_login_rate_limited_per_ip(client):
     for _ in range(settings.LOGIN_RATE_LIMIT):
-        assert login(client, email="x@example.com").status_code in (401, 429)
-    r = login(client, email="other@example.com")
-    assert r.status_code == 429
-    assert int(r.headers["retry-after"]) >= 1
+        login(client, email="siapa@example.com")
+    assert login(client, email="siapa@example.com").status_code == 429
 
 
-def test_register_rate_limit_per_ip(client):
-    for i in range(settings.REGISTER_RATE_LIMIT):
-        assert register(client, email=f"u{i}@example.com").status_code == 201
-    assert register(client, email="last@example.com").status_code == 429
-
-
-def test_refresh_rotation_and_reuse_detection(client):
+def test_logout_revokes_session_and_clears_cookie(client):
     register(client)
-    tokens = login(client).json()
+    token = login(client).cookies["access_token"]
 
-    r = client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
+    r = client.post(f"{API}/auth/logout")
     assert r.status_code == 200
-    new_tokens = r.json()
+    assert 'access_token=""' in r.headers["set-cookie"] or "max-age=0" in r.headers["set-cookie"].lower()
 
-    # refresh token lama tidak bisa dipakai lagi
-    r = client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
-    assert r.status_code == 401
-    # reuse terdeteksi -> semua sesi dicabut, termasuk token baru
-    r = client.post(f"{API}/auth/refresh", json={"refresh_token": new_tokens["refresh_token"]})
+    # Token lama tidak bisa dipakai lagi walaupun belum kedaluwarsa.
+    r = client.get(f"{API}/users/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 401
 
 
-def test_access_token_cannot_be_used_as_refresh(client):
-    register(client)
-    tokens = login(client).json()
-    r = client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["access_token"]})
-    assert r.status_code == 401
-    r = client.get(f"{API}/users/me", headers=auth(tokens["refresh_token"]))
-    assert r.status_code == 401
-
-
-def test_logout_revokes_tokens(client):
-    register(client)
-    tokens = login(client).json()
-    r = client.post(
-        f"{API}/auth/logout",
-        headers=auth(tokens["access_token"]),
-        json={"refresh_token": tokens["refresh_token"]},
-    )
-    assert r.status_code == 200
-    assert client.get(f"{API}/users/me", headers=auth(tokens["access_token"])).status_code == 401
-    r = client.post(f"{API}/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
-    assert r.status_code == 401
-
-
-def test_change_password_revokes_sessions(client):
-    register(client)
-    tokens = login(client).json()
+def test_change_password_ends_all_sessions(client):
+    headers = auth_headers(client)
     r = client.post(
         f"{API}/users/me/password",
-        headers=auth(tokens["access_token"]),
-        json={"current_password": PASSWORD, "new_password": "BaruLagi#456"},
+        json={"current_password": PASSWORD, "new_password": "Baru#56789"},
+        headers=headers,
     )
     assert r.status_code == 200
-    assert client.get(f"{API}/users/me", headers=auth(tokens["access_token"])).status_code == 401
-    assert login(client).status_code == 401
-    new = login(client, password="BaruLagi#456")
-    assert new.status_code == 200
-    assert client.get(f"{API}/users/me", headers=auth(new.json()["access_token"])).status_code == 200
+    assert client.get(f"{API}/users/me", headers=headers).status_code == 401
+    assert login(client, password="Baru#56789").status_code == 200  # cookie sesi baru
 
-
-def test_update_me_invalidates_cache(client):
-    register(client)
-    token = login(client).json()["access_token"]
-    client.get(f"{API}/users/me", headers=auth(token))
-    r = client.patch(f"{API}/users/me", headers=auth(token), json={"name": "Nama Baru"})
-    assert r.status_code == 200
-    assert client.get(f"{API}/users/me", headers=auth(token)).json()["name"] == "Nama Baru"
-
-
-def test_swagger_token_endpoint(client):
-    register(client)
     r = client.post(
-        f"{API}/auth/token", data={"username": "tester@example.com", "password": PASSWORD}
+        f"{API}/users/me/password",
+        json={"current_password": "Salah#1234", "new_password": "Lagi#567890"},
     )
-    assert r.status_code == 200
-    assert r.json()["access_token"]
+    assert r.status_code == 400 and error_of(r)["message"] == "Password lama salah"
 
 
-def test_tampered_token_rejected(client):
-    register(client)
-    token = login(client).json()["access_token"]
-    assert client.get(f"{API}/users/me", headers=auth(token[:-2] + "xx")).status_code == 401
+def test_update_profile_refreshes_cache(client, redis_client):
+    headers = auth_headers(client)
+    client.get(f"{API}/users/me", headers=headers)  # data user masuk cache
+    r = client.patch(f"{API}/users/me", json={"name": "Nama Baru"}, headers=headers)
+    assert r.status_code == 200 and r.json()["name"] == "Nama Baru"
+    assert client.get(f"{API}/users/me", headers=headers).json()["name"] == "Nama Baru"
+    assert redis_client.exists(user_cache_key(r.json()["id"]))
+
+
+def test_invalid_or_missing_token(client):
+    r = client.get(f"{API}/users/me")
+    assert r.status_code == 401 and error_of(r)["code"] == "UNAUTHORIZED"
+
+    forged = jwt.encode({"sub": "x"}, "kunci-lain-yang-bukan-milik-server-0123456789", algorithm="HS256")
+    r = client.get(f"{API}/users/me", headers={"Authorization": f"Bearer {forged}"})
+    assert r.status_code == 401
+
+
+def test_endpoints_outside_sdd_do_not_exist(client):
+    for path in ("/auth/refresh", "/auth/logout-all", "/auth/token", "/home"):
+        method = client.get if path == "/home" else client.post
+        r = method(f"{API}{path}")
+        assert r.status_code == 404, path
+        assert error_of(r)["code"] == "NOT_FOUND"

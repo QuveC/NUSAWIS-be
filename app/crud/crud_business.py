@@ -4,26 +4,23 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.business import ACTIVE_STATUSES, Business
-from app.models.home import Category
+from app.models.destination import Category
 from app.models.user import User
 from app.schemas.business import BusinessCreate
 
 
 def lock_owner(db: Session, owner_id: uuid.UUID) -> None:
-    """Kunci baris user (SELECT ... FOR UPDATE) sampai commit/rollback.
+    """Kunci baris user (SELECT ... FOR UPDATE) sampai transaksi selesai.
 
-    Pengajuan dari user yang sama jadi berurutan: request kedua menunggu yang pertama
-    selesai, lalu melihat usaha yang baru dibuat. (SQLite mengabaikan FOR UPDATE; di sana
-    index unik ux_businesses_owner_active yang menjaga aturannya.)
+    Pengajuan dari user yang sama jadi diproses bergantian: request kedua menunggu
+    yang pertama selesai, lalu melihat usaha yang baru dibuat.
     """
     db.scalar(select(User.id).where(User.id == owner_id).with_for_update())
 
 
 def has_active(db: Session, owner_id: uuid.UUID) -> bool:
-    """Punya usaha PENDING / APPROVED?"""
-    stmt = select(Business.id).where(
-        Business.owner_id == owner_id, Business.status.in_(ACTIVE_STATUSES)
-    )
+    """Punya usaha PENDING atau APPROVED?"""
+    stmt = select(Business.id).where(Business.owner_id == owner_id, Business.status.in_(ACTIVE_STATUSES))
     return db.scalar(stmt.limit(1)) is not None
 
 
@@ -32,25 +29,19 @@ def category_exists(db: Session, category_id: int) -> bool:
 
 
 def create(db: Session, owner_id: uuid.UUID, payload: BusinessCreate) -> Business:
-    """Buat pengajuan baru berstatus PENDING. Tidak commit (dipanggil di dalam transaksi)."""
+    """Pengajuan baru berstatus PENDING. Tidak commit (dipanggil di dalam transaksi)."""
     business = Business(owner_id=owner_id, **payload.model_dump())
     db.add(business)
     db.flush()
     return business
 
 
-def list_by_owner(db: Session, owner_id: uuid.UUID, *, limit: int) -> list[Business]:
-    """Pengajuan milik user, terbaru dulu (index ix_businesses_owner_created)."""
+def get_latest_by_owner(db: Session, owner_id: uuid.UUID) -> Business | None:
+    """Pengajuan terbaru milik user (usaha aktif, atau yang terakhir ditolak)."""
     stmt = (
         select(Business)
         .where(Business.owner_id == owner_id)
         .order_by(Business.created_at.desc(), Business.id.desc())
-        .limit(limit)
+        .limit(1)
     )
-    return list(db.scalars(stmt))
-
-
-def get_by_owner(db: Session, owner_id: uuid.UUID, business_id: uuid.UUID) -> Business | None:
-    """Milik orang lain dianggap tidak ada (404), supaya keberadaannya tidak bocor."""
-    stmt = select(Business).where(Business.id == business_id, Business.owner_id == owner_id)
     return db.scalar(stmt)

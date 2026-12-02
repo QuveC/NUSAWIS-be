@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Index, Uuid
+from sqlalchemy import DateTime, ForeignKey, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -13,17 +13,9 @@ def _utcnow() -> datetime:
 
 
 class Favorite(Base):
-    """Wisata favorit user. Satu baris per (user, destinasi).
-
-    Kolom created_at & index dibuat lewat sql/002_favorites_created_at.sql;
-    definisi di sini harus sama.
-    """
+    """Wisata favorit user (SDD 5.2). Satu baris per (user, destinasi)."""
 
     __tablename__ = "favorites"
-    __table_args__ = (
-        Index("ix_favorites_user_created", "user_id", "created_at", "destination_id"),
-        Index("ix_favorites_destination", "destination_id"),
-    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
@@ -31,8 +23,7 @@ class Favorite(Base):
     destination_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("destinations.id", ondelete="CASCADE"), primary_key=True
     )
-    # Diisi app (bukan hanya now() di DB) supaya presisinya sama di Postgres & SQLite:
-    # nilai ini ikut jadi kunci cursor halaman berikutnya.
+    # Kolom dari sql/002 (sudah ada di database lokal).
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
     )
