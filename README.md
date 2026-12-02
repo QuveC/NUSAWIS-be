@@ -1,44 +1,221 @@
 # NUSAWIS-be
 
-Backend API NUSAWIS berbasis FastAPI.
+Backend API NUSAWIS: **FastAPI** + **PostgreSQL** + **Redis**.
 
-## Struktur
+Dokumentasi per fitur ada di folder `docs/` (lokal, tidak di-commit). Daftar endpoint selalu
+bisa dilihat di Swagger: `http://localhost:8000/docs`.
 
-```
-app/
-├── core/       # config, database, security
-├── api/        # routing & dependency injection
-│   └── v1/
-│       └── endpoints/
-├── models/     # SQLAlchemy ORM models
-├── schemas/    # Pydantic schemas
-├── crud/       # operasi database
-├── services/   # business logic
-└── main.py     # entrypoint FastAPI
-alembic/        # database migrations
-tests/          # unit & integration tests
-```
+---
 
-## Menjalankan
+## Kebutuhan
+
+| Software | Versi | Untuk |
+|---|---|---|
+| Python | 3.12+ (dites dengan 3.13) | Menjalankan backend |
+| PostgreSQL | 16+ (dites dengan 17) | Database utama |
+| Docker Desktop | terbaru | Menjalankan Redis |
+| DBeaver (atau psql) | – | Menjalankan script di folder `sql/` |
+
+Semua perintah di bawah dijalankan dari **folder project** (`nusawis-be`) di Command Prompt /
+PowerShell Windows.
+
+---
+
+## 1. Siapkan Python
 
 ```bash
 python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
-copy .env.example .env
-uvicorn app.main:app --reload
 ```
 
-Dokumentasi API tersedia di `http://127.0.0.1:8000/docs`.
+Setelah `activate`, awal baris terminal berubah jadi `(venv)`. Setiap buka terminal baru,
+jalankan `venv\Scripts\activate` lagi (atau panggil langsung `venv\Scripts\python ...`).
 
-## Perubahan database
+---
 
-Struktur tabel diubah lewat script bernomor di folder `sql/` (dijalankan di DBeaver,
-Execute SQL Script / Alt+X). Untuk database baru cukup jalankan
-`sql/semua_perubahan_schema.sql`, lalu (opsional) `sql/dummy_data.sql` untuk data contoh.
+## 2. Siapkan Database PostgreSQL
 
-## Test
+1. Pastikan PostgreSQL berjalan (Windows: service **postgresql-x64-17** di *Services*).
+2. Buat database kosong bernama `nusawis` (DBeaver: klik kanan *Databases* → *Create New
+   Database*), lalu buat tabel-tabelnya sesuai rancangan tim (SDD).
+3. Jalankan script perubahan di DBeaver (buka file → **Execute SQL Script / Alt+X**):
+
+   | Urutan | Script | Wajib? |
+   |---|---|---|
+   | 1 | `sql/semua_perubahan_schema.sql` | **Wajib.** Berisi semua perubahan `sql/001`–`005` + index. Aman diulang |
+   | 2 | `sql/dummy_data.sql` | Opsional. Data contoh: 50 wisata, 12 akun, rating, favorit, usaha |
+
+4. Kalau menjalankan data dummy, hitung skor kualitas fuzzy-nya (sekali saja):
+
+   ```bash
+   venv\Scripts\python -c "from app.core.database import SessionLocal; from app.services.rating_service import recompute_all_quality_scores as r; print(r(SessionLocal()))"
+   ```
+
+**Akun dummy** (password semua `Rahasia#123`):
+
+| Email | Role |
+|---|---|
+| `dummy01@nusawis.example.com` … `dummy10@nusawis.example.com` | USER |
+| `pengelola@nusawis.example.com` | PENGELOLA |
+| `admin@nusawis.example.com` | ADMIN |
+
+> Perubahan struktur tabel **tidak** memakai Alembic, tapi script bernomor di folder `sql/`
+> (`001_...`, `002_...`). Perubahan baru = script dengan nomor berikutnya.
+
+---
+
+## 3. Jalankan Redis dengan Docker
+
+Redis dipakai untuk login (batas percobaan, logout), cache profil, dan cache pencarian.
+**Tanpa Redis, login dibalas 503.**
+
+### Pertama kali
+
+1. Buka **Docker Desktop**, tunggu sampai tulisan **"Engine running"** muncul.
+2. Jalankan:
+
+   ```bash
+   docker compose up -d
+   ```
+
+   Perintah ini membaca `docker-compose.yml` dan membuat container **`nusawis-redis`**
+   (Redis 7, data disimpan di volume `redis-data`, hanya bisa diakses dari komputer sendiri
+   di `127.0.0.1:6379`).
+
+3. Cek:
+
+   ```bash
+   docker ps
+   ```
+
+   Harus ada `nusawis-redis` dengan status `Up`. Tes koneksi:
+
+   ```bash
+   docker exec nusawis-redis redis-cli ping
+   ```
+
+   Jawabannya `PONG`.
+
+### Hari berikutnya
+
+Container sudah ada, cukup nyalakan Docker Desktop lalu:
+
+```bash
+docker start nusawis-redis
+```
+
+(Container diset `restart: unless-stopped`, jadi biasanya ikut menyala sendiri saat Docker
+Desktop dibuka.)
+
+### Perintah Docker lain
+
+| Perintah | Fungsi |
+|---|---|
+| `docker stop nusawis-redis` | Matikan Redis |
+| `docker logs nusawis-redis` | Lihat log Redis |
+| `docker exec -it nusawis-redis redis-cli` | Masuk ke Redis (ketik `exit` untuk keluar) |
+| `docker exec nusawis-redis redis-cli INCR cache:search:ver` | Buang cache pencarian wisata (setelah mengubah data lewat DBeaver) |
+| `docker compose down` | Hapus container (data tetap ada di volume) |
+| `docker compose down -v` | Hapus container **dan** datanya (semua sesi login & cache hilang) |
+
+### Masalah umum
+
+| Pesan | Solusi |
+|---|---|
+| `failed to connect to the docker API ... dockerDesktopLinuxEngine` | Docker Desktop belum dibuka / belum "Engine running" |
+| `Conflict. The container name "/nusawis-redis" is already in use` | Container sudah ada → pakai `docker start nusawis-redis` |
+| `port is already allocated` (6379) | Ada Redis lain yang jalan. Matikan, atau ubah port di `docker-compose.yml` dan `REDIS_URL` |
+
+---
+
+## 4. Isi File `.env`
+
+```bash
+copy .env.example .env
+```
+
+Lalu buka `.env` dan ubah:
+
+| Variabel | Isi |
+|---|---|
+| `DATABASE_URL` | Ganti `ganti-password` dengan password user `postgres` kamu |
+| `SECRET_KEY` | String acak, buat dengan perintah di bawah |
+| `CORS_ORIGINS` | Kalau sudah ada frontend: alamatnya, mis. `http://localhost:3000` |
+
+```bash
+venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+> `.env` berisi password dan secret, **jangan di-commit** (sudah ada di `.gitignore`).
+
+---
+
+## 5. Jalankan Backend
+
+```bash
+venv\Scripts\fastapi dev app/main.py
+```
+
+Buka **http://localhost:8000/docs** (Swagger). Kode yang diubah otomatis dimuat ulang.
+
+Kalau muncul peringatan `SECRET_KEY masih default/terlalu pendek!`, isi `SECRET_KEY` di `.env`.
+
+### Mencoba di Swagger
+
+1. `POST /api/v1/auth/login` → *Try it out* → isi email & password akun dummy → *Execute*.
+2. Server menyetel **cookie** `access_token`. Browser otomatis mengirimnya, jadi endpoint
+   lain yang butuh login (rating, favorit, usaha, profil) langsung bisa dicoba. Tidak perlu
+   tombol *Authorize*.
+3. `POST /api/v1/auth/logout` untuk keluar.
+
+Di Postman: cookie juga tersimpan otomatis setelah login. Atau kirim header
+`Authorization: Bearer <token>` (token bisa dilihat di tab *Cookies*).
+
+### Untuk frontend
+
+- Isi `CORS_ORIGINS` dengan alamat frontend (bukan `*`), lalu restart backend.
+- Setiap request memakai `credentials: "include"` (fetch) atau `withCredentials: true`
+  (axios), supaya cookie login ikut terkirim. Frontend tidak perlu menyimpan token.
+
+---
+
+## 6. Test
 
 ```bash
 venv\Scripts\python -m pytest -q
+```
+
+Test memakai SQLite di memori + Redis palsu (`fakeredis`), jadi **tidak butuh** PostgreSQL,
+Redis, atau Docker.
+
+---
+
+## Ringkasan Harian
+
+```bash
+# 1. Buka Docker Desktop, lalu:
+docker start nusawis-redis
+# 2. Jalankan backend:
+venv\Scripts\fastapi dev app/main.py
+# 3. Buka http://localhost:8000/docs
+```
+
+---
+
+## Struktur Folder
+
+```
+app/
+├── api/v1/endpoints/   # endpoint (auth, users, destinations, ratings, favorites, businesses)
+├── api/deps.py         # cek login & role
+├── core/               # config, database, security, Redis, cache, format error
+├── crud/               # query database
+├── services/           # aturan bisnis (termasuk fuzzy rating)
+├── schemas/            # bentuk data masuk & keluar (Pydantic)
+├── models/             # struktur tabel (SQLAlchemy)
+└── main.py             # titik masuk aplikasi
+sql/                    # script perubahan database (dijalankan di DBeaver)
+tests/                  # test otomatis (pytest)
+docker-compose.yml      # Redis
 ```

@@ -10,3 +10,6 @@ venv/
 PROGRESS.md
 docs/AUTH.md
 docs/*.md
+
+# Panduan Claude Code (lokal, tidak di-commit)
+CLAUDE.md
