@@ -13,3 +13,13 @@ docs/*.md
 
 # Panduan Claude Code (lokal, tidak di-commit)
 CLAUDE.md
+
+# Semua yang berhubungan dengan database (tidak boleh masuk repo)
+sql/
+*.sql
+*.dump
+*.backup
+*.sqlite
+*.sqlite3
+alembic/
+alembic.ini

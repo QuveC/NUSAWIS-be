@@ -39,7 +39,10 @@ jalankan `venv\Scripts\activate` lagi (atau panggil langsung `venv\Scripts\pytho
 1. Pastikan PostgreSQL berjalan (Windows: service **postgresql-x64-17** di *Services*).
 2. Buat database kosong bernama `nusawis` (DBeaver: klik kanan *Databases* → *Create New
    Database*), lalu buat tabel-tabelnya sesuai rancangan tim (SDD).
-3. Jalankan script perubahan di DBeaver (buka file → **Execute SQL Script / Alt+X**):
+3. Minta folder **`sql/`** ke penanggung jawab database. Folder ini sengaja **tidak ada di
+   repo** (`.gitignore`) supaya struktur & data database tidak bocor. Jangan di-commit.
+   Database baru: cukup jalankan `sql/nusawis_schema_lengkap.sql`. Database yang sudah ada:
+   jalankan script perubahan di DBeaver (buka file → **Execute SQL Script / Alt+X**):
 
    | Urutan | Script | Wajib? |
    |---|---|---|
@@ -61,7 +64,8 @@ jalankan `venv\Scripts\activate` lagi (atau panggil langsung `venv\Scripts\pytho
 | `admin@nusawis.example.com` | ADMIN |
 
 > Perubahan struktur tabel **tidak** memakai Alembic, tapi script bernomor di folder `sql/`
-> (`001_...`, `002_...`). Perubahan baru = script dengan nomor berikutnya.
+> (`001_...`, `002_...`). Perubahan baru = script dengan nomor berikutnya. Semua file database
+> (`sql/`, `*.sql`, `alembic/`, `*.db`) ada di `.gitignore`.
 
 ---
 
@@ -215,7 +219,7 @@ app/
 ├── schemas/            # bentuk data masuk & keluar (Pydantic)
 ├── models/             # struktur tabel (SQLAlchemy)
 └── main.py             # titik masuk aplikasi
-sql/                    # script perubahan database (dijalankan di DBeaver)
+sql/                    # script database (TIDAK di repo, dibagikan langsung)
 tests/                  # test otomatis (pytest)
 docker-compose.yml      # Redis
 ```
