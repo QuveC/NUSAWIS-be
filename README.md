@@ -47,7 +47,10 @@ jalankan `venv\Scripts\activate` lagi (atau panggil langsung `venv\Scripts\pytho
    | Urutan | Script | Wajib? |
    |---|---|---|
    | 1 | `sql/semua_perubahan_schema.sql` | **Wajib.** Berisi semua perubahan `sql/001`–`005` + index. Aman diulang |
-   | 2 | `sql/dummy_data.sql` | Opsional. Data contoh: 50 wisata, 12 akun, rating, favorit, usaha |
+   | 2 | `sql/006_itineraries.sql` | **Wajib.** Tabel itinerary & jadwal. Cek kolom dulu kalau tabelnya sudah ada (query di awal script) |
+   | 3 | `sql/007_pengelola.sql` | **Wajib.** Penugasan Pengelola & log pengunjung + index |
+   | 4 | `sql/008_admin_usaha_stats.sql` | **Wajib.** Soft delete wisata, data dasar, produk & foto usaha, log anonim, audit |
+   | 5 | `sql/dummy_data.sql` | Opsional. Data contoh: 50 wisata, 12 akun, rating, favorit, usaha |
 
 4. Kalau menjalankan data dummy, hitung skor kualitas fuzzy-nya (sekali saja):
 
@@ -193,6 +196,16 @@ venv\Scripts\python -m pytest -q
 Test memakai SQLite di memori + Redis palsu (`fakeredis`), jadi **tidak butuh** PostgreSQL,
 Redis, atau Docker.
 
+Uji ke PostgreSQL sungguhan (disarankan sebelum rilis). Pakai database **kosong khusus
+test**: semua tabelnya dihapus & dibuat ulang.
+
+```bash
+docker run -d --name nusawis-pg-test -e POSTGRES_PASSWORD=testpass -e POSTGRES_DB=nusawis_test -p 127.0.0.1:5433:5432 postgres:17-alpine
+set TEST_DATABASE_URL=postgresql+psycopg2://postgres:testpass@127.0.0.1:5433/nusawis_test
+venv\Scripts\python -m pytest -q
+docker rm -f nusawis-pg-test
+```
+
 ---
 
 ## Ringkasan Harian
@@ -211,15 +224,17 @@ venv\Scripts\fastapi dev app/main.py
 
 ```
 app/
-├── api/v1/endpoints/   # endpoint (auth, users, destinations, ratings, favorites, businesses)
-├── api/deps.py         # cek login & role
-├── core/               # config, database, security, Redis, cache, format error
+├── api/v1/endpoints/   # endpoint (auth, users, destinations, ratings, favorites, businesses,
+│                       #   recommendations, itineraries, pengelola, admin)
+├── api/deps.py         # cek login, role, kepemilikan usaha
+├── core/               # config, database, security, Redis, cache, waktu WIB, storage foto, error
 ├── crud/               # query database
-├── services/           # aturan bisnis (termasuk fuzzy rating)
+├── services/           # aturan bisnis (fuzzy, rekomendasi, itinerary, keramaian, audit, statistik)
 ├── schemas/            # bentuk data masuk & keluar (Pydantic)
 ├── models/             # struktur tabel (SQLAlchemy)
 └── main.py             # titik masuk aplikasi
 sql/                    # script database (TIDAK di repo, dibagikan langsung)
+media/                  # foto hasil upload (TIDAK di repo)
 tests/                  # test otomatis (pytest)
 docker-compose.yml      # Redis
 ```
