@@ -23,3 +23,6 @@ sql/
 *.sqlite3
 alembic/
 alembic.ini
+
+# Foto hasil upload (STORAGE_BACKEND=local)
+media/

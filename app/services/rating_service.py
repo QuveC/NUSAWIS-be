@@ -11,6 +11,7 @@ import uuid
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.cache import invalidate_user_recommendations
 from app.core.errors import NotFound
 from app.crud import crud_rating
 from app.schemas.rating import DestinationRatingSummary, RatingIn, RatingOut, RatingResult
@@ -41,6 +42,7 @@ def rate_destination(
     except Exception:
         db.rollback()
         raise
+    invalidate_user_recommendations(user_id)  # SDD 4.4
 
     rating = crud_rating.get_by_user(db, user_id, destination_id)
     result = RatingResult(

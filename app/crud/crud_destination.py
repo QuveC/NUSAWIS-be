@@ -6,7 +6,6 @@ lewat bind parameter (query berparameter, SDD 6.3).
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from sqlalchemy import Double, Text, and_, case, cast, exists, false, func, literal, literal_column, or_, select
@@ -14,6 +13,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session, load_only, selectinload
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core.clock import crowd_fresh_since
 from app.core.config import settings
 from app.models.destination import Category, CrowdLevel, CrowdStatus, DataStatus, Destination, District
 
@@ -91,8 +91,8 @@ def _has_all_facilities(db: Session, facilities: tuple[str, ...]) -> ColumnEleme
 
 
 def _crowd_in(levels: tuple[str, ...]) -> ColumnElement[bool]:
-    """Level keramaian salah satu dari `levels`, dan datanya belum lewat 6 jam (SDD 7.3)."""
-    fresh_since = datetime.now(timezone.utc) - timedelta(hours=settings.CROWD_STALE_HOURS)
+    """Level keramaian salah satu dari `levels`, dan datanya masih segar (SDD 7.3)."""
+    fresh_since = crowd_fresh_since()
     return exists().where(
         CrowdStatus.destination_id == Destination.id,
         CrowdStatus.level.in_([CrowdLevel(level) for level in levels]),

@@ -2,7 +2,18 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, businesses, destinations, favorites, ratings, users
+from app.api.v1.endpoints import (
+    admin,
+    auth,
+    businesses,
+    destinations,
+    favorites,
+    itineraries,
+    pengelola,
+    ratings,
+    recommendations,
+    users,
+)
 from app.schemas.common import ErrorResponse
 
 # Contoh bentuk error untuk dokumentasi Swagger (/docs).
@@ -15,3 +26,8 @@ api_router.include_router(destinations.router)
 api_router.include_router(ratings.router)
 api_router.include_router(favorites.router)
 api_router.include_router(businesses.router)
+api_router.include_router(recommendations.router)
+api_router.include_router(itineraries.router)
+api_router.include_router(pengelola.destinations_router)
+api_router.include_router(pengelola.dashboard_router)
+api_router.include_router(admin.router)

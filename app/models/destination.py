@@ -6,7 +6,7 @@ struktur database; perubahan struktur dilakukan lewat script di folder sql/.
 
 import enum
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -32,7 +32,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 from sqlalchemy.sql import func
 
-from app.core.config import settings
+from app.core.clock import as_utc, crowd_fresh_since
 from app.core.database import Base
 
 # Tipe khusus Postgres; di SQLite (dipakai test) memakai tipe biasa.
@@ -106,12 +106,9 @@ class CrowdStatus(Base):
     )
 
     def is_fresh(self, now: datetime | None = None) -> bool:
-        """False kalau tidak diperbarui lebih dari CROWD_STALE_HOURS (SDD 7.3)."""
-        updated = self.updated_at
-        if updated.tzinfo is None:  # SQLite menyimpan tanpa zona waktu (UTC)
-            updated = updated.replace(tzinfo=timezone.utc)
-        now = now or datetime.now(timezone.utc)
-        return now - updated <= timedelta(hours=settings.CROWD_STALE_HOURS)
+        """False kalau tidak diperbarui lebih dari CROWD_STALE_HOURS, atau datanya dari
+        hari sebelumnya (keramaian direset pukul 00:00 waktu lokal, SDD 7.3)."""
+        return as_utc(self.updated_at) >= crowd_fresh_since(now)
 
 
 class DestinationPhoto(Base):
@@ -200,6 +197,9 @@ class Destination(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
+    # Soft delete (SDD 5.3): wisata "dihapus" Admin tetap ada supaya rating & riwayat tidak hilang.
+    # Saat dihapus status juga diubah ke DRAFT, jadi semua query publik otomatis menyaringnya.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Kolom GENERATED di Postgres (dibuat database, tidak pernah ditulis aplikasi):
     #   setweight(to_tsvector('indonesian', name), 'A') ||
     #   setweight(to_tsvector('indonesian', description), 'B')        (SDD 5.6)
