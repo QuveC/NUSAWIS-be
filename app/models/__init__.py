@@ -7,7 +7,6 @@ from app.models.destination import (
     CrowdStatus,
     DataStatus,
     Destination,
-    DestinationPhoto,
     District,
 )
 from app.models.favorite import Favorite
@@ -22,7 +21,6 @@ __all__ = [
     "CrowdStatus",
     "DataStatus",
     "Destination",
-    "DestinationPhoto",
     "District",
     "Favorite",
     "Rating",

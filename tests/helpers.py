@@ -11,7 +11,6 @@ from app.models.destination import (
     CrowdStatus,
     DataStatus,
     Destination,
-    DestinationPhoto,
     District,
 )
 from app.models.user import User, UserRole
@@ -113,14 +112,11 @@ def seed_destinations(db) -> list[Destination]:
         )
     )
     db.add_all(destinations)
-    db.flush()
-    db.add_all(
-        [
-            # sengaja dibalik: urutan harus mengikuti sort_order, bukan urutan simpan
-            DestinationPhoto(destination_id=destinations[0].id, url=PHOTO_SECOND, caption="Pasir", sort_order=1),
-            DestinationPhoto(destination_id=destinations[0].id, url=PHOTO_COVER, caption="Senja", sort_order=0),
-        ]
-    )
+    # Foto disimpan di kolom destinations.photos; urutan array = urutan tampil.
+    destinations[0].photos = [
+        {"url": PHOTO_COVER, "caption": "Senja"},
+        {"url": PHOTO_SECOND},  # caption boleh tidak ada
+    ]
     db.commit()
     return destinations
 

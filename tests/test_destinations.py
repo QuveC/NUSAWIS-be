@@ -200,8 +200,16 @@ def test_detail_by_slug(client, db_session):
     assert body["quality_score"] == 50  # default: belum ada rating
     assert body["category"]["slug"] == "objek-wisata"
 
+    assert body["photos"][0]["caption"] == "Senja" and body["photos"][1]["caption"] is None
+
     card = get_list(client, q="batu bolong")["data"][0]
-    assert card["cover_photo_url"] == PHOTO_COVER
+    assert card["cover_photo_url"] == PHOTO_COVER  # foto pertama = sampul
+    assert "photos" not in card  # galeri hanya di detail
+
+    # Wisata tanpa foto: sampul null, galeri kosong.
+    assert client.get(f"{URL}/wisata-01").json()["photos"] == []
+    other = next(d for d in get_list(client, per_page=50)["data"] if d["slug"] == "wisata-01")
+    assert other["cover_photo_url"] is None
 
 
 def test_detail_not_found(client, db_session):

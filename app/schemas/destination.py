@@ -61,10 +61,10 @@ def _crowd_snapshot(crowd: Any) -> Any:
 
 
 class PhotoOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    """Satu foto dari kolom destinations.photos."""
 
     url: str
-    caption: str | None
+    caption: str | None = None
 
 
 class DestinationListItem(BaseModel):
