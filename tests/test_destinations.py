@@ -5,7 +5,7 @@ from sqlalchemy import update
 from app.core.cache import invalidate_namespace
 from app.core.redis import set_redis_client
 from app.models.destination import CrowdLevel, Destination
-from app.services.destination_service import SEARCH_CACHE_NAMESPACE
+from app.services.destination_service import SEARCH_CACHE_NAMESPACE, normalize_query
 from tests.helpers import API, N_PUBLISHED, PHOTO_COVER, PHOTO_SECOND, error_of, seed_destinations, set_crowd
 
 URL = f"{API}/destinations"
@@ -149,8 +149,11 @@ def test_search_is_normalized_and_relevance_sorted(client, db_session):
     # Kata di deskripsi juga dicari.
     assert slugs(get_list(client, q="selancar")) == ["wisata-00"]
 
-    # Kata kunci lebih dari 100 karakter dipotong, bukan ditolak.
-    assert get_list(client, q="pantai " + "x" * 200)["meta"]["total"] == 0
+    # Kata kunci lebih dari 100 karakter dipotong, bukan ditolak. (Jumlah hasilnya tidak
+    # dicek: di PostgreSQL fallback pg_trgm bisa menemukan nama yang mirip.)
+    long_query = "pantai " + "x" * 200
+    assert client.get(f"{API}/destinations", params={"q": long_query}).status_code == 200
+    assert normalize_query(long_query) == ("pantai " + "x" * 200)[:100]
     assert get_list(client, q="   ")["meta"]["total"] == N_PUBLISHED  # kosong = tanpa pencarian
 
 
