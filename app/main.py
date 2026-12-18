@@ -2,8 +2,11 @@
 
 import logging
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app import models  # noqa: F401  (semua model harus terdaftar sebelum create_all)
 from app.api.v1.api import api_router
@@ -45,6 +48,11 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+# Foto hasil upload (SDD 6.3). Untuk object storage, layani file dari storage itu sendiri.
+if settings.STORAGE_BACKEND == "local":
+    Path(settings.MEDIA_ROOT).mkdir(parents=True, exist_ok=True)
+    app.mount("/media", StaticFiles(directory=settings.MEDIA_ROOT), name="media")
 
 
 @app.get("/", tags=["Root"])

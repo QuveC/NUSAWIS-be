@@ -114,6 +114,24 @@ def cache_get_or_load(key: str, loader: Callable[[], Any], ttl: int) -> Any:
     return loader()
 
 
+RECO_CACHE_NAMESPACE = "reco"
+
+
+def reco_user_cache_key(user_id) -> str:
+    """Rekomendasi personal satu user (SDD 7.5: cache per user, TTL 10 menit)."""
+    return namespaced_key(RECO_CACHE_NAMESPACE, "user", str(user_id))
+
+
+def reco_global_cache_key() -> str:
+    """Rekomendasi global (tamu / user tanpa interaksi)."""
+    return namespaced_key(RECO_CACHE_NAMESPACE, "global")
+
+
+def invalidate_user_recommendations(user_id) -> None:
+    """Dipanggil saat rating atau favorit user berubah (SDD 4.4)."""
+    cache_delete(reco_user_cache_key(user_id))
+
+
 def user_cache_key(user_id) -> str:
     return f"cache:user:{user_id}"
 

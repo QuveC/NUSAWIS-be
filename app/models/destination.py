@@ -6,11 +6,12 @@ struktur database; perubahan struktur dilakukan lewat script di folder sql/.
 
 import enum
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     CheckConstraint,
     DateTime,
     Enum,
@@ -24,13 +25,14 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    select,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 from sqlalchemy.sql import func
 
-from app.core.config import settings
+from app.core.clock import as_utc, crowd_fresh_since
 from app.core.database import Base
 
 # Tipe khusus Postgres; di SQLite (dipakai test) memakai tipe biasa.
@@ -104,12 +106,34 @@ class CrowdStatus(Base):
     )
 
     def is_fresh(self, now: datetime | None = None) -> bool:
-        """False kalau tidak diperbarui lebih dari CROWD_STALE_HOURS (SDD 7.3)."""
-        updated = self.updated_at
-        if updated.tzinfo is None:  # SQLite menyimpan tanpa zona waktu (UTC)
-            updated = updated.replace(tzinfo=timezone.utc)
-        now = now or datetime.now(timezone.utc)
-        return now - updated <= timedelta(hours=settings.CROWD_STALE_HOURS)
+        """False kalau tidak diperbarui lebih dari CROWD_STALE_HOURS, atau datanya dari
+        hari sebelumnya (keramaian direset pukul 00:00 waktu lokal, SDD 7.3)."""
+        return as_utc(self.updated_at) >= crowd_fresh_since(now)
+
+
+class DestinationPhoto(Base):
+    """Foto destinasi. sort_order terkecil = foto sampul (sql/001_destination_photos.sql)."""
+
+    __tablename__ = "destination_photos"
+    __table_args__ = (
+        UniqueConstraint("destination_id", "url", name="uq_destination_photos_destination_url"),
+        CheckConstraint(
+            "url LIKE 'http://%' OR url LIKE 'https://%'", name="ck_destination_photos_url_http"
+        ),
+        Index("ix_destination_photos_destination", "destination_id", "sort_order", "id"),
+    )
+
+    # BIGSERIAL di Postgres; INTEGER di SQLite supaya tetap auto-increment saat test.
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    destination_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("destinations.id", ondelete="CASCADE"), nullable=False
+    )
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    caption: Mapped[str | None] = mapped_column(String(150))
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class Destination(Base):
@@ -152,13 +176,6 @@ class Destination(Base):
     facilities: Mapped[list[str] | None] = mapped_column(TextArray, default=list)
     attributes: Mapped[dict | None] = mapped_column(JSONType, default=dict)  # khusus kategori
     capacity: Mapped[int | None] = mapped_column(Integer)  # kosong = keramaian tidak dihitung
-    # Foto wisata: [{"url": "https://...", "caption": "..."}, ...]. Urutan di array = urutan
-    # tampil, foto pertama = sampul (sql/006). Di Postgres dijaga CHECK: harus array, setiap
-    # foto punya url http(s). CHECK itu tidak ditulis di model karena SQLite (test) tidak
-    # mengenal fungsi jsonb.
-    photos: Mapped[list[dict]] = mapped_column(
-        JSONType, nullable=False, default=list, server_default="[]"
-    )
     status: Mapped[DataStatus] = mapped_column(
         Enum(DataStatus, name="data_status"),
         nullable=False,
@@ -180,6 +197,9 @@ class Destination(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
+    # Soft delete (SDD 5.3): wisata "dihapus" Admin tetap ada supaya rating & riwayat tidak hilang.
+    # Saat dihapus status juga diubah ke DRAFT, jadi semua query publik otomatis menyaringnya.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Kolom GENERATED di Postgres (dibuat database, tidak pernah ditulis aplikasi):
     #   setweight(to_tsvector('indonesian', name), 'A') ||
     #   setweight(to_tsvector('indonesian', description), 'B')        (SDD 5.6)
@@ -195,8 +215,18 @@ class Destination(Base):
     district: Mapped[District] = relationship(lazy="joined")
     crowd: Mapped[CrowdStatus | None] = relationship(lazy="joined", uselist=False, viewonly=True)
 
-    @property
-    def cover_photo_url(self) -> str | None:
-        """Foto sampul untuk daftar wisata = foto pertama. None kalau belum ada foto."""
-        first = self.photos[0] if self.photos else None
-        return first.get("url") if isinstance(first, dict) else None
+    # Foto sampul untuk daftar: subquery "foto dengan sort_order terkecil".
+    # deferred: hanya dihitung kalau diminta (query daftar memintanya lewat load_only).
+    cover_photo_url: Mapped[str | None] = column_property(
+        select(DestinationPhoto.url)
+        .where(DestinationPhoto.destination_id == id)
+        .order_by(DestinationPhoto.sort_order, DestinationPhoto.id)
+        .limit(1)
+        .correlate_except(DestinationPhoto)
+        .scalar_subquery(),
+        deferred=True,
+    )
+    # Galeri lengkap untuk halaman detail.
+    photos: Mapped[list[DestinationPhoto]] = relationship(
+        order_by=[DestinationPhoto.sort_order, DestinationPhoto.id], viewonly=True
+    )

@@ -20,6 +20,7 @@ from app.crud import crud_destination
 from app.crud.crud_destination import DestinationFilters, GroupOption, SearchMode, SortOption
 from app.models.destination import CrowdLevel
 from app.schemas.destination import DestinationDetail, DestinationListItem
+from app.services import stats_service
 
 # Naikkan versinya (invalidate_namespace) kalau data destinasi berubah supaya cache lama dibuang.
 SEARCH_CACHE_NAMESPACE = "search"
@@ -116,11 +117,16 @@ def list_destinations(
     # Tanpa pilihan: urut relevansi kalau ada kata kunci, selain itu urut nama.
     sort = sort or ("relevance" if filters.q else "name")
 
-    return cache_get_or_load(
+    result = cache_get_or_load(
         _cache_key(filters, sort, group_by, page, per_page),
         lambda: _load_page(db, filters, sort, group_by, page, per_page),
         ttl=settings.SEARCH_CACHE_TTL_SECONDS,
     )
+    # Log anonim (SDD 5.5), dicatat juga saat hasil diambil dari cache.
+    filter_log = {k: v for k, v in filters.__dict__.items() if k != "q"} | {"sort": sort, "group_by": group_by}
+    queued = stats_service.record_search(filters.q, filter_log, result["meta"]["total"], page)
+    stats_service.maybe_flush(db, queued)
+    return result
 
 
 # ---------------- Detail ----------------
@@ -130,4 +136,6 @@ def get_detail(db: Session, slug: str) -> DestinationDetail:
     destination = crud_destination.get_published_by_slug(db, slug)
     if destination is None:
         raise NotFound("Destinasi tidak ditemukan")
-    return DestinationDetail.model_validate(destination)
+    detail = DestinationDetail.model_validate(destination)
+    stats_service.maybe_flush(db, stats_service.record_visit(destination.id))  # log anonim
+    return detail
