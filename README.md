@@ -21,6 +21,45 @@ PowerShell Windows.
 
 ---
 
+## Mulai Cepat (dari nol sampai jalan)
+
+Urutannya: **Python → `.env` → PostgreSQL → Redis (Docker) → backend**. Penjelasan tiap langkah
+ada di bagian 1–5 di bawah.
+
+```bash
+# 1. Python
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+
+# 2. File .env, lalu buka dan isi DATABASE_URL (password postgres) & SECRET_KEY
+copy .env.example .env
+venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+3. **Database**: pastikan service `postgresql-x64-17` jalan, buat database kosong `nusawis` di
+   DBeaver, lalu jalankan `sql/nusawis_schema_lengkap.sql` (buka file → Alt+X).
+   Opsional data contoh: jalankan `sql/dummy_data.sql`, lalu hitung skor kualitasnya:
+
+   ```bash
+   venv\Scripts\python -c "from app.core.database import SessionLocal; from app.services.rating_service import recompute_all_quality_scores as r; print(r(SessionLocal()))"
+   ```
+
+```bash
+# 4. Redis: buka Docker Desktop, tunggu "Engine running", lalu
+docker compose up -d
+docker exec nusawis-redis redis-cli ping      # harus PONG
+
+# 5. Backend
+venv\Scripts\fastapi dev app/main.py
+```
+
+Buka **http://localhost:8000/docs**, login dengan `dummy01@nusawis.example.com` / `Rahasia#123`.
+
+Hari berikutnya cukup lihat [Ringkasan Harian](#ringkasan-harian).
+
+---
+
 ## 1. Siapkan Python
 
 ```bash
@@ -211,12 +250,19 @@ docker rm -f nusawis-pg-test
 ## Ringkasan Harian
 
 ```bash
-# 1. Buka Docker Desktop, lalu:
+# 1. Buka Docker Desktop, lalu (biasanya Redis sudah menyala sendiri):
 docker start nusawis-redis
-# 2. Jalankan backend:
+# 2. Pastikan PostgreSQL jalan (service postgresql-x64-17)
+# 3. Jalankan backend:
 venv\Scripts\fastapi dev app/main.py
-# 3. Buka http://localhost:8000/docs
+# 4. Buka http://localhost:8000/docs
 ```
+
+| Gejala | Solusi |
+|---|---|
+| Login dibalas 503 | Redis belum jalan → cek `docker ps`, lalu `docker start nusawis-redis` |
+| Data baru (dari DBeaver) tidak muncul di pencarian | `docker exec nusawis-redis redis-cli INCR cache:search:ver` |
+| Keramaian semua "tidak diketahui" | Data keramaian > 6 jam dianggap kedaluwarsa. Jalankan blok "Segarkan keramaian" di bawah `sql/dummy_data.sql` |
 
 ---
 

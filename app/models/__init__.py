@@ -7,7 +7,6 @@ from app.models.destination import (
     CrowdStatus,
     DataStatus,
     Destination,
-    DestinationPhoto,
     District,
 )
 from app.models.favorite import Favorite

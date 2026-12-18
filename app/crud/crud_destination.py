@@ -10,7 +10,7 @@ from typing import Literal
 
 from sqlalchemy import Double, Text, and_, case, cast, exists, false, func, literal, literal_column, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import Session, load_only, selectinload
+from sqlalchemy.orm import Session, load_only
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.clock import crowd_fresh_since
@@ -33,7 +33,7 @@ LIST_COLUMNS = (
     Destination.price_max,
     Destination.avg_rating,
     Destination.rating_count,
-    Destination.cover_photo_url,
+    Destination.photos,  # untuk cover_photo_url (foto pertama)
 )
 
 
@@ -192,11 +192,7 @@ def count_destinations(db: Session, filters: DestinationFilters, mode: SearchMod
 
 
 def get_published_by_slug(db: Session, slug: str) -> Destination | None:
-    stmt = (
-        select(Destination)
-        .options(selectinload(Destination.photos))
-        .where(Destination.slug == slug, Destination.status == DataStatus.PUBLISHED)
-    )
+    stmt = select(Destination).where(Destination.slug == slug, Destination.status == DataStatus.PUBLISHED)
     return db.scalars(stmt).unique().first()
 
 
