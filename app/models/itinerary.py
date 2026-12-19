@@ -8,6 +8,7 @@ import uuid
 from datetime import date, datetime, time, timezone
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     CheckConstraint,
     Date,
@@ -20,11 +21,14 @@ from sqlalchemy import (
     Time,
     Uuid,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.core.database import Base
 from app.models.destination import Destination
+
+JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 
 def _utcnow() -> datetime:
@@ -61,6 +65,8 @@ class Itinerary(Base):
     estimated_budget: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )
+    # Preferensi itinerary otomatis (pace, category_ids, district_ids), dipakai saat acak ulang.
+    preferences: Mapped[dict | None] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
     )
@@ -99,6 +105,7 @@ class ItineraryItem(Base):
         ),
         Index("ix_itinerary_items_itinerary", "itinerary_id", "day_no", "sort_order"),
         Index("ix_itinerary_items_destination", "destination_id"),
+        CheckConstraint("source IN ('AUTO', 'MANUAL')", name="ck_itinerary_items_source"),
     )
 
     # BIGSERIAL di Postgres; INTEGER di SQLite supaya tetap auto-increment saat test.
@@ -115,6 +122,9 @@ class ItineraryItem(Base):
     est_cost: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     sort_order: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
     note: Mapped[str | None] = mapped_column(String(300))
+    # AUTO = dipilih sistem (boleh diacak ulang), MANUAL = ditambahkan user.
+    source: Mapped[str] = mapped_column(String(10), nullable=False, default="MANUAL", server_default="MANUAL")
+    reason: Mapped[str | None] = mapped_column(String(200))  # alasan dipilih (item AUTO)
 
     itinerary: Mapped[Itinerary] = relationship(back_populates="items")
     destination: Mapped[Destination] = relationship(lazy="joined", viewonly=True)
