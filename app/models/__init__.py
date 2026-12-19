@@ -32,7 +32,6 @@ __all__ = [
     "DataStatus",
     "Destination",
     "DestinationManager",
-    "DestinationPhoto",
     "District",
     "Favorite",
     "Itinerary",
