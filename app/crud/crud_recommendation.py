@@ -83,6 +83,26 @@ def load_interactions(db: Session, user_id: uuid.UUID) -> tuple[list[Interaction
     return interactions, len(favorites) + len(ratings), rated_ids
 
 
+def load_profile_destinations(db: Session, user_id: uuid.UUID) -> tuple[list[Destination], list[tuple[Destination, int]]]:
+    """(wisata favorit, [(wisata, bintang)]) milik user, urut nama."""
+    columns = load_only(Destination.id, Destination.name, Destination.slug)
+    favorites = db.scalars(
+        select(Destination)
+        .options(columns)
+        .join(Favorite, Favorite.destination_id == Destination.id)
+        .where(Favorite.user_id == user_id)
+        .order_by(Destination.name, Destination.id)
+    ).unique()
+    ratings = db.execute(
+        select(Destination, Rating.score)
+        .options(columns)
+        .join(Rating, Rating.destination_id == Destination.id)
+        .where(Rating.user_id == user_id)
+        .order_by(Destination.name, Destination.id)
+    ).unique()
+    return list(favorites), [(destination, score) for destination, score in ratings]
+
+
 def load_list_items(db: Session, destination_ids: list[uuid.UUID]) -> dict[uuid.UUID, Destination]:
     """Data kartu wisata (sama dengan daftar destinasi) untuk id terpilih."""
     if not destination_ids:

@@ -114,7 +114,7 @@ def cache_get_or_load(key: str, loader: Callable[[], Any], ttl: int) -> Any:
     return loader()
 
 
-RECO_CACHE_NAMESPACE = "reco"
+RECO_CACHE_NAMESPACE = "reco2"  # naikkan kalau bentuk isi cache rekomendasi berubah
 
 
 def reco_user_cache_key(user_id) -> str:
