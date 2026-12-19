@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.models.operations import DestinationManager
 from app.models.user import User, UserRole
-from tests.helpers import API, PHOTO_COVER, auth_headers, error_of, seed_destinations
+from tests.helpers import API, PHOTO_COVER, PHOTO_SECOND, auth_headers, error_of, seed_destinations
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
@@ -55,8 +55,13 @@ def test_update_and_delete_photo(client, db_session):
     photos = client.get(path, headers=headers).json()
     assert [p["url"] for p in photos][0] == PHOTO_COVER
     uploaded = client.post(path, files={"file": ("x.png", PNG, "image/png")}, headers=headers).json()
-    moved = client.patch(f"{path}/{uploaded['id']}", json={"sort_order": 5, "caption": "  Senja  "}, headers=headers).json()
-    assert (moved["sort_order"], moved["caption"]) == (5, "Senja")
+    assert uploaded["sort_order"] == 2  # tanpa sort_order: paling belakang
+    moved = client.patch(f"{path}/{uploaded['id']}", json={"sort_order": 0, "caption": "  Pantai  "}, headers=headers).json()
+    assert (moved["id"], moved["sort_order"], moved["caption"]) == (0, 0, "Pantai")  # jadi sampul
+    detail = client.get(f"{API}/destinations/{dest.slug}").json()
+    assert [p["url"] for p in detail["photos"]] == [uploaded["url"], PHOTO_COVER, PHOTO_SECOND]
+    back = client.patch(f"{path}/0", json={"sort_order": 99}, headers=headers).json()
+    assert back["id"] == 2  # posisi dibatasi ke ujung
 
     assert client.delete(f"{path}/{uploaded['id']}", headers=headers).status_code == 204
     assert not media_path(uploaded["url"]).exists()

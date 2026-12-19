@@ -191,3 +191,23 @@ def test_user_gets_personal_recommendations(client, db_session):
     # Tamu tidak terpengaruh profil user
     guest = client.get(URL).json()
     assert guest["meta"] == {"mode": "global", "interactions": 0, "personal_weight": 0, "total": 10}
+
+
+def test_profile_and_quality_score_explain_personal_recommendations(client, db_session):
+    dests = seed_destinations(db_session)
+    budi, sari = auth_headers(client, "budi@example.com"), auth_headers(client, "sari@example.com")
+    assert client.get(URL, headers=budi).json()["profile"] == {"favorites": [], "ratings": []}
+
+    client.put(f"{API}/me/favorites/{dests[15].id}", headers=budi)
+    client.post(f"{API}/destinations/{dests[0].id}/ratings", json={"score": 5}, headers=budi)
+    body = client.get(URL, headers=budi).json()
+    assert [f["slug"] for f in body["profile"]["favorites"]] == ["wisata-15"]
+    assert body["profile"]["favorites"][0]["category"]["slug"] == "kuliner"
+    assert [(r["slug"], r["score"]) for r in body["profile"]["ratings"]] == [("wisata-00", 5)]
+    assert all(0 <= d["quality_score"] <= 100 for d in body["data"])
+
+    # Profil hanya milik user itu sendiri: tidak bocor ke user lain, tamu, atau Pengelola
+    assert client.get(URL, headers=sari).json()["profile"] == {"favorites": [], "ratings": []}
+    assert client.get(URL).json()["profile"] is None
+    pengelola = auth_headers(client, "p@example.com", role=UserRole.PENGELOLA, db=db_session)
+    assert client.get(URL, headers=pengelola).json()["profile"] is None

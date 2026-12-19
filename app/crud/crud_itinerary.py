@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models.destination import DataStatus, Destination
+from app.models.destination import Category, DataStatus, Destination
 from app.models.itinerary import Itinerary, ItineraryItem
 
 
@@ -112,3 +112,21 @@ def replace_items(db: Session, itinerary_id: uuid.UUID, items: list[ItineraryIte
     db.execute(delete(ItineraryItem).where(ItineraryItem.itinerary_id == itinerary_id))
     db.add_all(items)
     db.flush()
+
+
+def load_destination_extras(db: Session) -> dict[str, tuple]:
+    """{id: (nama, slug kategori, kecamatan, price_min, price_max, open_hours)} wisata PUBLISHED."""
+    rows = db.execute(
+        select(
+            Destination.id,
+            Destination.name,
+            Category.slug,
+            Destination.district_id,
+            Destination.price_min,
+            Destination.price_max,
+            Destination.open_hours,
+        )
+        .join(Category, Category.id == Destination.category_id)
+        .where(Destination.status == DataStatus.PUBLISHED)
+    )
+    return {str(r[0]): tuple(r[1:]) for r in rows}

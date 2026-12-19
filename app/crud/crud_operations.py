@@ -9,7 +9,7 @@ from datetime import datetime
 from sqlalchemy import case, delete, exists, func, insert, select, true
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.models.destination import CrowdLevel, CrowdStatus, Destination
 from app.models.operations import DestinationManager, VisitorLog, VisitType
@@ -216,10 +216,5 @@ def managed_totals(db: Session, manager_id: uuid.UUID | None, since: datetime):
 
 def get_destination_full(db: Session, destination_id: uuid.UUID) -> Destination | None:
     """Detail wisata apa pun statusnya (untuk Pengelola / Admin)."""
-    stmt = (
-        select(Destination)
-        .options(selectinload(Destination.photos))
-        .where(Destination.id == destination_id)
-        .execution_options(populate_existing=True)
-    )
+    stmt = select(Destination).where(Destination.id == destination_id).execution_options(populate_existing=True)
     return db.scalars(stmt).unique().first()

@@ -13,10 +13,28 @@ from sqlalchemy.orm import Session
 from app.core.cache import cache_get_or_load, reco_global_cache_key, reco_user_cache_key
 from app.core.config import settings
 from app.crud import crud_recommendation
+from app.models.destination import Destination
 from app.models.user import UserRole
-from app.schemas.destination import DestinationListItem
+from app.schemas.destination import CategoryOut, DestinationListItem, DistrictOut
 from app.schemas.user import UserOut
 from app.services.recommendation import build_profile, personal_weight, rank
+
+
+def _profile_item(destination: Destination) -> dict:
+    return {
+        "slug": destination.slug,
+        "name": destination.name,
+        "category": CategoryOut.model_validate(destination.category).model_dump(),
+        "district": DistrictOut.model_validate(destination.district).model_dump(),
+    }
+
+
+def _profile(db: Session, user_id: uuid.UUID) -> dict:
+    favorites, ratings = crud_recommendation.load_profile_destinations(db, user_id)
+    return {
+        "favorites": [_profile_item(d) for d in favorites],
+        "ratings": [_profile_item(d) | {"score": score} for d, score in ratings],
+    }
 
 
 def _build(db: Session, user_id: uuid.UUID | None) -> dict:
@@ -38,6 +56,7 @@ def _build(db: Session, user_id: uuid.UUID | None) -> dict:
             continue
         item = DestinationListItem.model_validate(destination).model_dump(mode="json")
         item["score"] = round(r.score, 4)
+        item["quality_score"] = round(r.candidate.quality_score, 2)
         data.append(item)
 
     a = personal_weight(interactions)
@@ -48,6 +67,7 @@ def _build(db: Session, user_id: uuid.UUID | None) -> dict:
             "interactions": interactions,
             "personal_weight": round(a, 2),
         },
+        "profile": _profile(db, user_id) if user_id is not None else None,
     }
 
 
@@ -60,4 +80,4 @@ def get_recommendations(db: Session, user: UserOut | None, limit: int) -> dict:
 
     result = cache_get_or_load(key, lambda: _build(db, user_id), ttl=settings.RECO_CACHE_TTL_SECONDS)
     data = result["data"][:limit]
-    return {"data": data, "meta": {**result["meta"], "total": len(data)}}
+    return {"data": data, "meta": {**result["meta"], "total": len(data)}, "profile": result["profile"]}
