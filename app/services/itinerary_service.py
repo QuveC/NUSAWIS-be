@@ -27,7 +27,9 @@ from app.schemas.itinerary import (
     ItineraryDestination,
     ItineraryDetail,
     ItineraryItemOut,
+    ItineraryItemIn,
     ItineraryItemsIn,
+    ItinerarySave,
     ItinerarySummary,
     ItineraryUpdate,
     check_date_range,
@@ -105,11 +107,13 @@ def _detail(itinerary: Itinerary) -> ItineraryDetail:
                 end_time=item.end_time,
                 est_cost=item.est_cost,
                 note=item.note,
+                source=item.source or "MANUAL",
+                reason=item.reason,
                 destination=ItineraryDestination.model_validate(item.destination),
                 warnings=_warnings(item, day),
             )
         )
-    return ItineraryDetail(**_summary(itinerary, len(items)), items=items)
+    return ItineraryDetail(**_summary(itinerary, len(items)), preferences=itinerary.preferences, items=items)
 
 
 def _load_detail(db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID) -> ItineraryDetail:
@@ -210,6 +214,66 @@ def delete(db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID) -> None:
 # ---------------- Jadwal ----------------
 
 
+def build_item_rows(db: Session, itinerary: Itinerary, items: list[ItineraryItemIn]) -> list[ItineraryItem]:
+    """Validasi seluruh jadwal untuk `itinerary` (tanggal saat ini) lalu buat barisnya.
+    Satu item salah -> 422 dengan details per item, tidak ada yang disimpan."""
+    num_days = itinerary.num_days
+    errors: dict[str, str] = {}
+
+    for i, item in enumerate(items):
+        if item.day_no > num_days:
+            errors[f"items.{i}.day_no"] = f"Hari ke-{item.day_no} di luar rentang perjalanan (1-{num_days})"
+
+    prices = crud_itinerary.destinations_for_items(
+        db,
+        {item.destination_id for item in items},
+        also_allowed=crud_itinerary.destination_ids_in(db, itinerary.id),
+    )
+    for i, item in enumerate(items):
+        if item.destination_id not in prices:
+            errors.setdefault(f"items.{i}.destination_id", "Destinasi tidak ditemukan")
+
+    slots = [Slot(item.day_no, item.start_time, item.end_time) for item in items]
+    for i, j in find_conflicts(slots).items():
+        other = items[j]
+        errors.setdefault(
+            f"items.{i}.start_time",
+            f"Bentrok dengan jadwal lain di hari ke-{other.day_no} "
+            f"({_hhmm(other.start_time)}-{_hhmm(other.end_time)})",
+        )
+
+    if errors:
+        raise ValidationFailed(errors)
+
+    rows = []
+    for order, item in enumerate(items):
+        cost = item.est_cost
+        if cost is None:
+            cost = default_cost(*prices[item.destination_id])
+        rows.append(
+            ItineraryItem(
+                itinerary_id=itinerary.id,
+                destination_id=item.destination_id,
+                day_no=item.day_no,
+                start_time=item.start_time,
+                end_time=item.end_time,
+                est_cost=cost,
+                sort_order=order,
+                note=item.note,
+                source=item.source,
+                reason=item.reason if item.source == "AUTO" else None,
+            )
+        )
+    return rows
+
+
+def save_rows(db: Session, itinerary: Itinerary, rows: list[ItineraryItem]) -> None:
+    crud_itinerary.replace_items(db, itinerary.id, rows)
+    _recompute_budget(db, itinerary)
+    itinerary.updated_at = datetime.now(timezone.utc)
+    db.flush()
+
+
 def replace_items(
     db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID, payload: ItineraryItemsIn
 ) -> ItineraryDetail:
@@ -217,57 +281,28 @@ def replace_items(
 
     def action():
         itinerary = _owned(db, user_id, itinerary_id, lock=True)
-        num_days = itinerary.num_days
-        errors: dict[str, str] = {}
+        save_rows(db, itinerary, build_item_rows(db, itinerary, payload.items))
 
-        for i, item in enumerate(payload.items):
-            if item.day_no > num_days:
-                errors[f"items.{i}.day_no"] = (
-                    f"Hari ke-{item.day_no} di luar rentang perjalanan (1-{num_days})"
-                )
+    _run(db, action)
+    return _load_detail(db, user_id, itinerary_id)
 
-        prices = crud_itinerary.destinations_for_items(
-            db,
-            {item.destination_id for item in payload.items},
-            also_allowed=crud_itinerary.destination_ids_in(db, itinerary.id),
-        )
-        for i, item in enumerate(payload.items):
-            if item.destination_id not in prices:
-                errors.setdefault(f"items.{i}.destination_id", "Destinasi tidak ditemukan")
 
-        slots = [Slot(item.day_no, item.start_time, item.end_time) for item in payload.items]
-        for i, j in find_conflicts(slots).items():
-            other = payload.items[j]
-            errors.setdefault(
-                f"items.{i}.start_time",
-                f"Bentrok dengan jadwal lain di hari ke-{other.day_no} "
-                f"({_hhmm(other.start_time)}-{_hhmm(other.end_time)})",
-            )
+def save_full(
+    db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID, payload: ItinerarySave
+) -> ItineraryDetail:
+    """Simpan data perjalanan + seluruh jadwal sekaligus (satu transaksi). Dipakai builder
+    frontend: tidak ada keadaan setengah tersimpan kalau salah satu bagian ditolak."""
 
-        if errors:
-            raise ValidationFailed(errors)
-
-        rows = []
-        for order, item in enumerate(payload.items):
-            cost = item.est_cost
-            if cost is None:
-                cost = default_cost(*prices[item.destination_id])
-            rows.append(
-                ItineraryItem(
-                    itinerary_id=itinerary.id,
-                    destination_id=item.destination_id,
-                    day_no=item.day_no,
-                    start_time=item.start_time,
-                    end_time=item.end_time,
-                    est_cost=cost,
-                    sort_order=order,
-                    note=item.note,
-                )
-            )
-        crud_itinerary.replace_items(db, itinerary.id, rows)
-        _recompute_budget(db, itinerary)
-        itinerary.updated_at = datetime.now(timezone.utc)
-        db.flush()
+    def action():
+        itinerary = _owned(db, user_id, itinerary_id, lock=True)
+        if payload.start_date != itinerary.start_date and payload.start_date < local_today():
+            raise ValidationFailed({"start_date": PAST_DATE})
+        itinerary.title = payload.title
+        itinerary.start_date = payload.start_date
+        itinerary.end_date = payload.end_date
+        itinerary.num_people = payload.num_people
+        itinerary.budget_limit = payload.budget_limit
+        save_rows(db, itinerary, build_item_rows(db, itinerary, payload.items))
 
     _run(db, action)
     return _load_detail(db, user_id, itinerary_id)

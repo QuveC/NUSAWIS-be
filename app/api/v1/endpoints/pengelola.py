@@ -163,7 +163,7 @@ def upload_photo(
     destination_id: uuid.UUID,
     file: UploadFile = File(..., description="JPG / PNG / WebP, maks. 2 MB"),
     caption: str | None = Form(None, max_length=150),
-    sort_order: int = Form(0, ge=0, le=1000, description="0 = foto sampul"),
+    sort_order: int | None = Form(None, ge=0, le=1000, description="Kosong = paling belakang, 0 = sampul"),
     user: UserOut = Depends(pengelola_or_admin),
     db: Session = Depends(get_db),
 ):
