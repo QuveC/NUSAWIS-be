@@ -1,8 +1,3 @@
-"""Favorit wisata (SDD 8.2: PUT, DELETE /me/favorites/:id).
-
-Keduanya idempoten: memanggil berulang kali tetap sukses dengan hasil yang sama.
-"""
-
 import uuid
 
 from sqlalchemy.exc import IntegrityError
@@ -22,14 +17,13 @@ def add_favorite(db: Session, user_id: uuid.UUID, destination_id: uuid.UUID) -> 
     try:
         crud_favorite.add(db, user_id, destination_id)
     except IntegrityError:
-        db.rollback()  # destinasi terhapus di antara pengecekan dan simpan
+        db.rollback()
         raise NotFound(DESTINATION_NOT_FOUND)
-    invalidate_user_recommendations(user_id)  # SDD 4.4
+    invalidate_user_recommendations(user_id)
     return FavoriteStatus(destination_id=destination_id, is_favorite=True)
 
 
 def remove_favorite(db: Session, user_id: uuid.UUID, destination_id: uuid.UUID) -> FavoriteStatus:
-    # Status destinasi tidak dicek, supaya favorit wisata yang sudah ditarik tetap bisa dihapus.
     crud_favorite.remove(db, user_id, destination_id)
-    invalidate_user_recommendations(user_id)  # SDD 4.4
+    invalidate_user_recommendations(user_id)
     return FavoriteStatus(destination_id=destination_id, is_favorite=False)

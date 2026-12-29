@@ -10,7 +10,6 @@ from app.models.business import BusinessStatus
 from app.schemas.destination import CategoryOut
 from app.schemas.text import CONTROL_CHARS, clean_multiline, clean_single_line
 
-# SDD 6.2: validasi format telepon. Angka, boleh diawali +, boleh spasi / tanda -.
 PHONE_PATTERN = re.compile(r"^\+?[0-9][0-9 \-]{6,28}$")
 
 

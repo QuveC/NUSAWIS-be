@@ -18,7 +18,6 @@ def get_by_email(db: Session, email: str) -> User | None:
 
 
 def get_cached(db: Session, user_id: uuid.UUID) -> UserOut | None:
-    """Data user untuk cek login di setiap request. Diambil dari Redis dulu, baru DB."""
     cached = cache_get(user_cache_key(user_id))
     if cached is not None:
         try:
@@ -39,7 +38,7 @@ def create(db: Session, payload: RegisterRequest) -> User:
         name=payload.name,
         email=payload.email,
         password_hash=hash_password(payload.password),
-        role=UserRole.USER,  # role tidak pernah diambil dari input
+        role=UserRole.USER,
         is_active=True,
     )
     db.add(user)

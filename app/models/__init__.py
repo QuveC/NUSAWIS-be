@@ -1,5 +1,3 @@
-"""Semua model diimpor di sini supaya terdaftar sebelum Base.metadata.create_all()."""
-
 from app.models.business import Business, BusinessPhoto, BusinessProduct, BusinessStatus
 from app.models.destination import (
     Category,

@@ -1,12 +1,3 @@
-"""Daftar, pencarian, dan detail destinasi (SDD 7.1 - 7.3).
-
-Alur pencarian (SDD 7.1):
-1. Normalisasi kata kunci: trim, huruf kecil, maksimal 100 karakter.
-2. Cari dengan websearch_to_tsquery pada search_vector, urut ts_rank.
-3. Kalau tidak ada hasil, cari ulang dengan pg_trgm: similarity(name, q) > 0.3.
-4. Hasil disimpan di Redis (kunci = hash kata kunci + filter + halaman), TTL 5 menit.
-"""
-
 import hashlib
 import json
 from collections.abc import Sequence
@@ -22,7 +13,6 @@ from app.models.destination import CrowdLevel
 from app.schemas.destination import DestinationDetail, DestinationListItem
 from app.services import stats_service
 
-# Naikkan versinya (invalidate_namespace) kalau data destinasi berubah supaya cache lama dibuang.
 SEARCH_CACHE_NAMESPACE = "search"
 
 
@@ -30,7 +20,6 @@ SEARCH_CACHE_NAMESPACE = "search"
 
 
 def normalize_query(q: str | None) -> str | None:
-    """'  Pantai   BATU ' -> 'pantai batu'. Kosong -> None."""
     if q is None:
         return None
     q = " ".join(q.split()).lower()[: settings.SEARCH_MAX_LENGTH].strip()
@@ -38,14 +27,12 @@ def normalize_query(q: str | None) -> str | None:
 
 
 def normalize_facilities(values: Sequence[str] | None) -> tuple[str, ...]:
-    """Terima `?facilities=Parkir&facilities=Toilet` maupun `?facilities=Parkir,Toilet`."""
     cleaned = {" ".join(part.split()) for value in values or [] for part in value.split(",")}
     cleaned.discard("")
-    return tuple(sorted(cleaned))  # diurutkan supaya urutan input tidak mengubah kunci cache
+    return tuple(sorted(cleaned))
 
 
 def normalize_crowd_levels(values: Sequence[str] | None) -> tuple[str, ...]:
-    """Terima `?crowd_level=SEPI&crowd_level=SEDANG` maupun `?crowd_level=sepi,sedang`."""
     levels = {part.strip().upper() for value in values or [] for part in value.split(",")}
     levels.discard("")
     allowed = {level.value for level in CrowdLevel}
@@ -75,11 +62,11 @@ def _load_page(
     mode: SearchMode = "fulltext"
     total = crud_destination.count_destinations(db, filters, mode)
     if total == 0 and filters.q and crud_destination.is_postgres(db):
-        mode = "trigram"  # SDD 7.1 langkah 3: fallback pg_trgm
+        mode = "trigram"
         total = crud_destination.count_destinations(db, filters, mode)
 
     items = []
-    if total > (page - 1) * per_page:  # halaman di luar jangkauan -> data kosong, tanpa query
+    if total > (page - 1) * per_page:
         items = crud_destination.list_destinations(
             db, filters, sort=sort, group_by=group_by, page=page, per_page=per_page, mode=mode
         )
@@ -104,7 +91,6 @@ def list_destinations(
     page: int = 1,
     per_page: int = settings.PAGE_SIZE,
 ) -> dict:
-    """Satu halaman daftar destinasi PUBLISHED: `{ data, meta }`."""
     filters = DestinationFilters(
         q=normalize_query(q),
         category_id=category_id,
@@ -114,7 +100,6 @@ def list_destinations(
         facilities=normalize_facilities(facilities),
         crowd_levels=normalize_crowd_levels(crowd_levels),
     )
-    # Tanpa pilihan: urut relevansi kalau ada kata kunci, selain itu urut nama.
     sort = sort or ("relevance" if filters.q else "name")
 
     result = cache_get_or_load(
@@ -122,7 +107,6 @@ def list_destinations(
         lambda: _load_page(db, filters, sort, group_by, page, per_page),
         ttl=settings.SEARCH_CACHE_TTL_SECONDS,
     )
-    # Log anonim (SDD 5.5), dicatat juga saat hasil diambil dari cache.
     filter_log = {k: v for k, v in filters.__dict__.items() if k != "q"} | {"sort": sort, "group_by": group_by}
     queued = stats_service.record_search(filters.q, filter_log, result["meta"]["total"], page)
     stats_service.maybe_flush(db, queued)
@@ -137,5 +121,5 @@ def get_detail(db: Session, slug: str) -> DestinationDetail:
     if destination is None:
         raise NotFound("Destinasi tidak ditemukan")
     detail = DestinationDetail.model_validate(destination)
-    stats_service.maybe_flush(db, stats_service.record_visit(destination.id))  # log anonim
+    stats_service.maybe_flush(db, stats_service.record_visit(destination.id))
     return detail

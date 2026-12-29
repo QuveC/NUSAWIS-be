@@ -1,5 +1,3 @@
-"""POST /businesses, GET /businesses/me (SDD 8.2: ajukan usaha, cek status). Khusus User."""
-
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status

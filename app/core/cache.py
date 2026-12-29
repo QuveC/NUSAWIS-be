@@ -1,13 +1,3 @@
-"""Cache JSON di Redis.
-
-Semua fungsi di sini "fail-open": kalau Redis error, aplikasi tetap jalan dengan
-langsung mengambil data dari database (cache hanya mempercepat, tidak wajib).
-
-Dipakai untuk:
-- data user yang sedang login (dicek di setiap request), lihat crud_user.get_cached
-- hasil pencarian destinasi, TTL 5 menit (SDD 7.1), lihat destination_service
-"""
-
 import json
 import logging
 import random
@@ -51,10 +41,6 @@ def cache_delete(*keys: str) -> None:
 
 
 # ---------------- Namespace ber-versi ----------------
-#
-# Key disusun "cache:{namespace}:v{versi}:...". Untuk membuang SEMUA cache satu namespace
-# (mis. semua hasil pencarian saat data destinasi berubah) cukup naikkan versinya.
-# Key versi lama hilang sendiri karena TTL. Tidak perlu mencari & menghapus ribuan key.
 
 
 def namespaced_key(namespace: str, *parts: str) -> str:
@@ -75,18 +61,10 @@ def invalidate_namespace(namespace: str) -> None:
 # ---------------- Ambil dari cache atau muat dari DB ----------------
 
 _LOCK_SECONDS = 10
-_WAIT_STEPS, _WAIT_STEP_SECONDS = 10, 0.05  # tunggu maks. ~0.5 detik
+_WAIT_STEPS, _WAIT_STEP_SECONDS = 10, 0.05
 
 
 def cache_get_or_load(key: str, loader: Callable[[], Any], ttl: int) -> Any:
-    """Ambil `key` dari cache. Kalau belum ada, jalankan `loader()` lalu simpan hasilnya.
-
-    Saat cache kosong dan banyak request datang bersamaan, hanya SATU request yang
-    menjalankan `loader()` (memegang lock); yang lain menunggu sebentar lalu membaca
-    hasilnya dari cache. Ini mencegah database diserbu sekaligus.
-
-    `loader` harus mengembalikan data yang bisa diubah ke JSON.
-    """
     cached = cache_get(key)
     if cached is not None:
         return cached
@@ -95,12 +73,11 @@ def cache_get_or_load(key: str, loader: Callable[[], Any], ttl: int) -> Any:
     try:
         got_lock = bool(client.set(f"cache:lock:{key}", "1", nx=True, ex=_LOCK_SECONDS))
     except redis.RedisError:
-        got_lock = True  # Redis bermasalah: muat langsung dari DB
+        got_lock = True
 
     if got_lock:
         try:
             data = loader()
-            # TTL diberi variasi +-10% supaya key yang dibuat bersamaan tidak habis bersamaan.
             cache_set(key, data, int(ttl * random.uniform(0.9, 1.1)))
             return data
         finally:
@@ -114,21 +91,18 @@ def cache_get_or_load(key: str, loader: Callable[[], Any], ttl: int) -> Any:
     return loader()
 
 
-RECO_CACHE_NAMESPACE = "reco2"  # naikkan kalau bentuk isi cache rekomendasi berubah
+RECO_CACHE_NAMESPACE = "reco2"
 
 
 def reco_user_cache_key(user_id) -> str:
-    """Rekomendasi personal satu user (SDD 7.5: cache per user, TTL 10 menit)."""
     return namespaced_key(RECO_CACHE_NAMESPACE, "user", str(user_id))
 
 
 def reco_global_cache_key() -> str:
-    """Rekomendasi global (tamu / user tanpa interaksi)."""
     return namespaced_key(RECO_CACHE_NAMESPACE, "global")
 
 
 def invalidate_user_recommendations(user_id) -> None:
-    """Dipanggil saat rating atau favorit user berubah (SDD 4.4)."""
     cache_delete(reco_user_cache_key(user_id))
 
 

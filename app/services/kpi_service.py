@@ -1,10 +1,3 @@
-"""KPI dashboard (SDD 2 Dashboard Pemerintah & Pengelola, 8.2 GET /dashboard/stats).
-
-Admin melihat seluruh sistem; Pengelola hanya wisata miliknya (SDD D-12). Statistik
-pencarian hanya untuk Admin karena pencarian tidak terikat ke satu wisata.
-Antrean log anonim dipindah ke database dulu supaya angkanya terbaru.
-"""
-
 from datetime import date, timedelta
 
 from sqlalchemy import case, func, select
@@ -49,7 +42,6 @@ def dashboard_kpi(db: Session, user: UserOut, days: int) -> DashboardKpi:
     start = end - timedelta(days=days - 1)
     in_scope = managed_filter(scope)
 
-    # Kunjungan halaman detail
     views = db.execute(
         select(VisitLog.day, func.count())
         .join(Destination, Destination.id == VisitLog.destination_id)
@@ -65,7 +57,6 @@ def dashboard_kpi(db: Session, user: UserOut, days: int) -> DashboardKpi:
         .limit(10)
     ).all()
 
-    # Pengunjung masuk (input Pengelola), dikelompokkan per tanggal lokal
     visitor_rows = db.execute(
         select(VisitorLog.recorded_at, VisitorLog.count)
         .join(Destination, Destination.id == VisitorLog.destination_id)
@@ -81,7 +72,6 @@ def dashboard_kpi(db: Session, user: UserOut, days: int) -> DashboardKpi:
         day = as_utc(recorded_at).astimezone(tz).date()
         visitors[day] = visitors.get(day, 0) + count
 
-    # Rating
     total, average, recent = db.execute(
         select(
             func.count(Rating.id),

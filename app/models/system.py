@@ -1,5 +1,3 @@
-"""Tabel pendukung (SDD 4.1 stats & audit, 6.1 data dasar). Struktur: sql/008_admin_stats.sql."""
-
 import uuid
 from datetime import date, datetime, timezone
 
@@ -11,7 +9,7 @@ from sqlalchemy.sql import func
 from app.core.database import Base
 
 JSONType = JSON().with_variant(JSONB(), "postgresql")
-BigId = BigInteger().with_variant(Integer, "sqlite")  # BIGSERIAL; INTEGER di SQLite (test)
+BigId = BigInteger().with_variant(Integer, "sqlite")
 
 
 def _utcnow() -> datetime:
@@ -19,9 +17,6 @@ def _utcnow() -> datetime:
 
 
 class Facility(Base):
-    """Daftar fasilitas baku (data dasar) untuk pilihan di form. Kolom destinations.facilities
-    tetap teks bebas supaya data hasil scraping tidak ditolak."""
-
     __tablename__ = "facilities"
 
     id: Mapped[int] = mapped_column(SmallInteger().with_variant(Integer, "sqlite"), primary_key=True)
@@ -29,8 +24,6 @@ class Facility(Base):
 
 
 class SystemSetting(Base):
-    """Pengaturan yang bisa diubah Admin tanpa deploy ulang, mis. ambang keramaian."""
-
     __tablename__ = "system_settings"
 
     key: Mapped[str] = mapped_column(String(50), primary_key=True)
@@ -42,11 +35,9 @@ class SystemSetting(Base):
 
 
 class AuditLog(Base):
-    """Riwayat perubahan data oleh Admin, Pengelola, dan Pelaku Usaha (SDD 4.1 audit)."""
-
     __tablename__ = "audit_logs"
     __table_args__ = (
-        Index("ix_audit_logs_entity", "entity_type", "entity_id", "created_at"),  # SDD 5.4
+        Index("ix_audit_logs_entity", "entity_type", "entity_id", "created_at"),
         Index("ix_audit_logs_actor", "actor_id", "created_at"),
     )
 
@@ -62,8 +53,6 @@ class AuditLog(Base):
 
 
 class SearchLog(Base):
-    """Pencarian publik, anonim: tanpa user_id dan IP (SDD 5.5, UU PDP)."""
-
     __tablename__ = "search_logs"
     __table_args__ = (Index("ix_search_logs_day", "day"), Index("ix_search_logs_keyword_day", "keyword", "day"))
 
@@ -72,13 +61,11 @@ class SearchLog(Base):
     filters: Mapped[dict | None] = mapped_column(JSONType)
     result_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     page: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    day: Mapped[date] = mapped_column(Date, nullable=False)  # tanggal lokal (WIB), untuk agregat harian
+    day: Mapped[date] = mapped_column(Date, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
 class VisitLog(Base):
-    """Kunjungan halaman detail wisata, anonim (SDD 5.5)."""
-
     __tablename__ = "visit_logs"
     __table_args__ = (Index("ix_visit_logs_destination_day", "destination_id", "day"), Index("ix_visit_logs_day", "day"))
 

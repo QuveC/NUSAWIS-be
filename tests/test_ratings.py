@@ -1,5 +1,3 @@
-"""POST /destinations/:id/ratings dan fuzzy quality_score (SDD 7.4)."""
-
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -21,7 +19,6 @@ def url(destination_id) -> str:
 
 
 def fresh_destination(db):
-    """Destinasi PUBLISHED dengan ringkasan rating dikosongkan."""
     target = seed_destinations(db)[0]
     db.execute(update(Destination).where(Destination.id == target.id).values(avg_rating=0, rating_count=0))
     db.commit()
@@ -36,22 +33,22 @@ def rating_rows(db) -> int:
 
 
 def test_trapezoid_membership():
-    assert trapezoid(2, 1, 1, 2, 3) == 1  # di puncak
-    assert trapezoid(2.5, 1, 1, 2, 3) == 0.5  # sisi turun
-    assert trapezoid(3.5, 3, 4, 5, 5) == 0.5  # sisi naik
-    assert trapezoid(3, 1, 1, 2, 3) == 0  # di luar
-    assert trapezoid(1000, 15, 30, float("inf"), float("inf")) == 1  # bahu kanan tak hingga
+    assert trapezoid(2, 1, 1, 2, 3) == 1
+    assert trapezoid(2.5, 1, 1, 2, 3) == 0.5
+    assert trapezoid(3.5, 3, 4, 5, 5) == 0.5
+    assert trapezoid(3, 1, 1, 2, 3) == 0
+    assert trapezoid(1000, 15, 30, float("inf"), float("inf")) == 1
 
 
 @pytest.mark.parametrize(
     "avg, count, expected",
     [
-        (None, 0, 50),  # tanpa rating: R = 3 (netral), N sedikit -> 50
-        (1, 1, 35),  # rendah & sedikit
-        (4, 8, 80),  # tinggi & cukup
-        (5, 40, 90),  # tinggi & banyak
-        (2, 40, 20),  # rendah & banyak
-        (3.5, 5, 61.94),  # campuran 4 aturan: (25 + 22 + 32.5 + 32) / 1.8
+        (None, 0, 50),
+        (1, 1, 35),
+        (4, 8, 80),
+        (5, 40, 90),
+        (2, 40, 20),
+        (3.5, 5, 61.94),
     ],
 )
 def test_quality_score_matches_sdd_rule_table(avg, count, expected):
@@ -65,7 +62,7 @@ def test_rating_requires_login_and_user_role(client, db_session):
     dest = seed_destinations(db_session)[0]
     assert client.post(url(dest.id), json={"score": 5}).status_code == 401
 
-    for i, role in enumerate([UserRole.PENGELOLA, UserRole.ADMIN]):  # SDD 9.1
+    for i, role in enumerate([UserRole.PENGELOLA, UserRole.ADMIN]):
         headers = auth_headers(client, f"staf{i}@example.com", role=role, db=db_session)
         r = client.post(url(dest.id), json={"score": 5}, headers=headers)
         assert r.status_code == 403 and error_of(r)["code"] == "FORBIDDEN"
@@ -89,7 +86,6 @@ def test_create_then_update_rating(client, db_session):
     assert r.status_code == 201
     assert r.json()["destination"]["avg_rating"] == 3.5
 
-    # Kirim lagi = ubah rating lama (200), tetap 1 baris per user.
     r = client.post(url(dest.id), json={"score": 4}, headers=budi)
     assert r.status_code == 200
     body = r.json()
@@ -98,7 +94,6 @@ def test_create_then_update_rating(client, db_session):
     assert body["destination"]["quality_score"] == quality_score(3.0, 2)
     assert rating_rows(db_session) == 2
 
-    # Detail wisata ikut berubah.
     detail = client.get(f"{API}/destinations/{dest.slug}").json()
     assert detail["avg_rating"] == 3.0 and detail["rating_count"] == 2
     assert detail["quality_score"] == quality_score(3.0, 2)
@@ -159,7 +154,6 @@ def test_recompute_all_quality_scores(db_session):
     users = [User(name=f"U{i}", email=f"u{i}@x.test", password_hash="x", role=UserRole.USER) for i in range(2)]
     db_session.add_all(users)
     db_session.flush()
-    # Rating dimasukkan langsung (seperti dummy_data.sql): ringkasan destinasi belum ikut berubah.
     db_session.add_all(
         [Rating(user_id=users[0].id, destination_id=target.id, score=4),
          Rating(user_id=users[1].id, destination_id=target.id, score=5)]
@@ -179,7 +173,6 @@ def test_recompute_all_quality_scores(db_session):
 
 
 def add_reviews(db, destination, count: int) -> None:
-    """`count` ulasan dari user berbeda; ulasan ke-0 paling lama."""
     start = datetime(2026, 12, 1, tzinfo=timezone.utc)
     for i in range(count):
         user = User(name=f"Pengulas Nomor{i}", email=f"pengulas{i}@example.com", password_hash="x")

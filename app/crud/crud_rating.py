@@ -1,5 +1,3 @@
-"""Query rating. Tidak commit sendiri: dipanggil di dalam transaksi rating_service."""
-
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -14,14 +12,8 @@ from app.models.user import User
 
 
 def lock_published_destination(db: Session, destination_id: uuid.UUID) -> bool:
-    """Kunci baris destinasi (SELECT ... FOR UPDATE) sampai transaksi selesai.
-
-    Rating untuk destinasi yang sama jadi diproses bergantian, sehingga rata-rata yang
-    dihitung ulang tidak tertimpa request lain. Rating destinasi lain tetap paralel.
-    Return False kalau destinasi tidak ada / belum PUBLISHED. (SQLite mengabaikan FOR UPDATE.)
-    """
     stmt = (
-        select(Destination.id)  # hanya id: FOR UPDATE tidak boleh dipakai dengan LEFT JOIN relasi
+        select(Destination.id)
         .where(Destination.id == destination_id, Destination.status == DataStatus.PUBLISHED)
         .with_for_update()
     )
@@ -41,7 +33,6 @@ def published_id_by_slug(db: Session, slug: str) -> uuid.UUID | None:
 
 
 def list_reviews(db: Session, destination_id: uuid.UUID, *, page: int, per_page: int) -> list[tuple[Rating, str]]:
-    """(rating, nama user) satu wisata, terbaru dulu. `id` membuat urutan stabil antar halaman."""
     rows = db.execute(
         select(Rating, User.name)
         .join(User, User.id == Rating.user_id)
@@ -58,7 +49,6 @@ def count_reviews(db: Session, destination_id: uuid.UUID) -> int:
 
 
 def upsert(db: Session, user_id: uuid.UUID, destination_id: uuid.UUID, score: int, comment: str | None) -> None:
-    """Rating baru, atau ganti bintang & ulasan kalau user sudah pernah memberi rating."""
     insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     stmt = insert(Rating).values(
         user_id=user_id, destination_id=destination_id, score=score, comment=comment
@@ -72,7 +62,6 @@ def upsert(db: Session, user_id: uuid.UUID, destination_id: uuid.UUID, score: in
 
 
 def summarize(db: Session, destination_id: uuid.UUID) -> tuple[Decimal, int]:
-    """(rata-rata 2 desimal, jumlah rating) dihitung langsung dari tabel ratings."""
     count, average = db.execute(
         select(func.count(Rating.id), func.avg(Rating.score)).where(
             Rating.destination_id == destination_id
@@ -93,7 +82,7 @@ def save_summary(
             avg_rating=avg_rating,
             rating_count=rating_count,
             quality_score=Decimal(str(quality_score)),
-            updated_at=Destination.updated_at,  # rating bukan perubahan data wisata
+            updated_at=Destination.updated_at,
         )
         .execution_options(synchronize_session="fetch")
     )

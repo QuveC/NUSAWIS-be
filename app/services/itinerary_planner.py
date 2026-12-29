@@ -1,22 +1,3 @@
-"""Itinerary otomatis (itinerary cerdas). Fungsi murni (ADR-05): tanpa database.
-
-Masukan: kandidat wisata yang sudah diberi skor oleh sistem rekomendasi (SDD 7.5: kualitas,
-preferensi dari favorit/rating, keramaian, popularitas), budget, tanggal, jumlah orang,
-kecepatan perjalanan (pace), dan kategori/kecamatan yang disukai.
-
-Cara menyusun:
-1. Skor rekomendasi ditambah bonus kategori/kecamatan yang dipilih user. Kategori yang bukan
-   tempat dikunjungi (akomodasi, transportasi, jasa pemandu) tidak dipakai kecuali dipilih.
-2. Tiap hari diisi `pace` jadwal (SANTAI 2, SEDANG 3, PADAT 4). Hari dengan 3+ jadwal mendapat
-   satu tempat kuliner untuk makan siang; kuliner di jam lain hanya untuk user yang suka kuliner. Wisata di kecamatan yang sama dengan jadwal pertama
-   hari itu diberi bonus supaya perjalanan tidak bolak-balik.
-3. Pilihan diundi dari beberapa kandidat terbaik (bobot sesuai skor), jadi "acak ulang" memberi
-   hasil berbeda tapi tetap berkualitas. Wisata yang baru saja ditampilkan dihindari bila ada
-   alternatif.
-4. Budget per orang tidak pernah dilewati. Jam kunjungan disusun berurutan mulai 08:00 dan harus
-   di dalam jam buka wisata (kalau jam bukanya diketahui).
-"""
-
 import math
 import random
 from collections import Counter
@@ -28,20 +9,20 @@ from app.services.itinerary_rules import is_outside_open_hours
 
 PACE_STOPS = {"SANTAI": 2, "SEDANG": 3, "PADAT": 4}
 FOOD_SLUG = "kuliner"
-NOT_VISITS = frozenset({"akomodasi", "penginapan", "transportasi", "jasa-pemandu"})  # bukan "tempat dikunjungi"
+NOT_VISITS = frozenset({"akomodasi", "penginapan", "transportasi", "jasa-pemandu"})
 
 DAY_START = time(8, 0)
 DAY_END = time(20, 0)
-GAP_MINUTES = 30  # perjalanan antarlokasi
+GAP_MINUTES = 30
 VISIT_MINUTES = 120
 FOOD_MINUTES = 60
 LUNCH_NOT_BEFORE = time(11, 30)
-LUNCH_NOT_AFTER = time(14, 0)  # makan siang paling lambat mulai 14:00
+LUNCH_NOT_AFTER = time(14, 0)
 
 PREFERRED_CATEGORY_BONUS = 0.25
 PREFERRED_DISTRICT_BONUS = 0.10
 SAME_DISTRICT_BONUS = 0.08
-RECENTLY_SHOWN_PENALTY = 0.6  # "acak ulang" menghindari hasil sebelumnya
+RECENTLY_SHOWN_PENALTY = 0.6
 TOP_K = 5
 TEMPERATURE = 0.06
 
@@ -53,13 +34,13 @@ class PlanCandidate:
     category_id: int
     category_slug: str
     district_id: int
-    cost: int  # biaya per orang
+    cost: int
     open_hours: dict | None
-    score: float  # skor rekomendasi 0-1 (SDD 7.5)
-    quality: float = 0.5  # 0-1
+    score: float
+    quality: float = 0.5
     crowd_level: str | None = None
-    popularity: float = 0.0  # 0-1
-    liked_category: bool = False  # kategori yang sering difavoritkan/dirating tinggi
+    popularity: float = 0.0
+    liked_category: bool = False
 
 
 @dataclass(frozen=True)
@@ -76,11 +57,11 @@ class PlannedStop:
 class PlanRequest:
     dates: Sequence[date]
     stops_per_day: int
-    budget_per_person: int | None  # None = tanpa batas
+    budget_per_person: int | None
     preferred_categories: frozenset[int] = frozenset()
     preferred_districts: frozenset[int] = frozenset()
-    fixed: Sequence[PlannedStop] = ()  # jadwal yang dipertahankan (manual / dikunci)
-    avoid: frozenset[str] = frozenset()  # baru saja ditampilkan
+    fixed: Sequence[PlannedStop] = ()
+    avoid: frozenset[str] = frozenset()
     seed: int | None = None
 
 
@@ -112,7 +93,7 @@ def _slot_fits(candidate: PlanCandidate, day: date, start: int, end: int) -> boo
     return not is_outside_open_hours(candidate.open_hours, day, _time(start), _time(end))
 
 
-Busy = Sequence[tuple[int, int]]  # jadwal yang sudah ada di hari itu (menit mulai, menit selesai)
+Busy = Sequence[tuple[int, int]]
 
 
 def _earliest_fit(
@@ -122,8 +103,6 @@ def _earliest_fit(
     busy: Busy = (),
     latest_start: int | None = None,
 ) -> tuple[int, int] | None:
-    """Jam mulai paling awal >= cursor yang di dalam jam buka dan tidak bentrok dengan jadwal
-    yang sudah ada (plus jeda perjalanan). Dicoba tiap 30 menit; jadwal lain dilompati."""
     duration = visit_minutes(candidate)
     latest = _minutes(DAY_END) - duration
     if latest_start is not None:
@@ -179,7 +158,6 @@ def reason_for(
 
 
 def _weighted_pick(options: list[tuple[PlanCandidate, float]], rng: random.Random) -> PlanCandidate:
-    """Undi satu dari TOP_K terbaik; makin tinggi skor makin besar peluangnya."""
     options = sorted(options, key=lambda o: (-o[1], o[0].id))[:TOP_K]
     best = options[0][1]
     weights = [math.exp((score - best) / TEMPERATURE) for _, score in options]
@@ -187,7 +165,6 @@ def _weighted_pick(options: list[tuple[PlanCandidate, float]], rng: random.Rando
 
 
 def food_lover(candidate: PlanCandidate, request: PlanRequest) -> bool:
-    """Kuliner boleh di luar jam makan siang kalau kategorinya dipilih / sering difavoritkan."""
     return candidate.category_id in request.preferred_categories or candidate.liked_category
 
 
@@ -211,11 +188,6 @@ def _feasible_options(
     busy: Busy = (),
     latest_start: int | None = None,
 ) -> list[tuple[PlanCandidate, float, tuple[int, int]]]:
-    """Sampai TOP_K kandidat terbaik yang lolos `accept` dan muat di jam buka.
-
-    Kandidat diurutkan skornya dulu, jadi jam buka hanya dicek untuk kandidat teratas
-    (cepat walaupun ada ribuan wisata).
-    """
     scored = sorted(((c, adjusted_score(c, request, anchor)) for c in pool if accept(c)), key=lambda o: (-o[1], o[0].id))
     options = []
     for candidate, score in scored:
@@ -248,7 +220,6 @@ def plan_itinerary(candidates: Iterable[PlanCandidate], request: PlanRequest) ->
 
     for day_no, day in enumerate(request.dates, start=1):
         fixed_today = sorted(fixed_by_day.get(day_no, []), key=lambda s: _minutes(s.start))
-        # Isi dari pagi; jadwal yang dipertahankan dilompati (bukan "mulai setelah yang terakhir").
         busy = [(_minutes(s.start), _minutes(s.end)) for s in fixed_today]
         cursor = _minutes(DAY_START)
         anchor = by_id[fixed_today[0].destination_id].district_id if fixed_today and fixed_today[0].destination_id in by_id else None
@@ -261,7 +232,7 @@ def plan_itinerary(candidates: Iterable[PlanCandidate], request: PlanRequest) ->
             slots_left -= 1
             last_slot = slots == 1
             if lunch_needed and cursor > _minutes(LUNCH_NOT_AFTER):
-                lunch_needed = False  # sudah terlalu sore untuk makan siang
+                lunch_needed = False
             want_food = lunch_needed and (cursor >= _minutes(LUNCH_NOT_BEFORE) - GAP_MINUTES or last_slot)
             unused_costs = sorted(c.cost for c in pool if c.id not in used)
             cheapest = unused_costs[0] if unused_costs else 0
@@ -274,20 +245,19 @@ def plan_itinerary(candidates: Iterable[PlanCandidate], request: PlanRequest) ->
                 if want_food and not is_food:
                     return False
                 if not want_food and is_food and not food_lover(candidate, request):
-                    return False  # kuliner untuk makan siang, kecuali user memang suka kuliner
+                    return False
                 if per_category[candidate.category_id] >= 2:
-                    return False  # variasi: maks. 2 kategori sama per hari
+                    return False
                 if budget is not None:
                     reserve_each = second if candidate.cost == cheapest else cheapest
                     if spent + candidate.cost + reserve_each * slots_left > budget:
-                        return False  # sisakan budget untuk jadwal berikutnya
+                        return False
                 return True
 
             options = _feasible_options(
                 pool,
                 request,
                 day=day,
-                # makan siang tidak sebelum 11:00 walaupun slotnya kosong lebih pagi
                 cursor=max(cursor, _minutes(LUNCH_NOT_BEFORE) - GAP_MINUTES) if want_food else cursor,
                 anchor=anchor,
                 accept=accept,
@@ -295,7 +265,7 @@ def plan_itinerary(candidates: Iterable[PlanCandidate], request: PlanRequest) ->
                 latest_start=_minutes(LUNCH_NOT_AFTER) if want_food else None,
             )
             if not options and want_food:
-                lunch_needed = False  # tidak ada kuliner yang cocok: lanjut tanpa makan siang
+                lunch_needed = False
                 slots_left += 1
                 continue
             slots -= 1
@@ -346,8 +316,6 @@ def reroll_stop(
     other_stops: Sequence[PlannedStop],
     exclude: set[str],
 ) -> PlannedStop | None:
-    """Alternatif untuk satu jadwal: jam mulai sama, tidak bertabrakan dengan jadwal lain di hari
-    itu, dan tetap di dalam budget (biaya jadwal lama dikembalikan dulu)."""
     rng = random.Random(request.seed)
     by_id = {c.id: c for c in candidates}
     start = _minutes(target.start)
@@ -391,7 +359,6 @@ def date_range(start: date, end: date) -> list[date]:
 
 
 def as_planned(day_no: int, start: time | None, end: time | None, destination_id: str, cost: int) -> PlannedStop:
-    """Jadwal yang sudah ada -> PlannedStop. Jadwal tanpa jam dianggap 08:00-10:00."""
     start = start or DAY_START
     end = end or _time(_minutes(start) + VISIT_MINUTES)
     return PlannedStop(destination_id=destination_id, day_no=day_no, start=start, end=end, cost=cost)

@@ -1,10 +1,3 @@
-"""Pencabutan sesi, disimpan di Redis.
-
-- `blacklist:{jti}`          token yang sudah logout (berlaku sampai token kedaluwarsa)
-- `revoked_before:{user_id}` semua token user yang dibuat sebelum waktu ini dianggap
-                             dicabut (dipakai saat user mengganti password)
-"""
-
 import time
 
 import redis
@@ -18,7 +11,6 @@ def _seconds_until(exp: int) -> int:
 
 
 def revoke_token(payload: dict) -> None:
-    """Logout: token ini tidak bisa dipakai lagi."""
     try:
         get_redis().set(f"blacklist:{payload['jti']}", "1", ex=_seconds_until(payload["exp"]))
     except redis.RedisError as exc:
@@ -26,7 +18,6 @@ def revoke_token(payload: dict) -> None:
 
 
 def revoke_all_user_tokens(user_id) -> None:
-    """Keluarkan user dari semua perangkat (mis. setelah ganti password)."""
     try:
         get_redis().set(
             f"revoked_before:{user_id}",

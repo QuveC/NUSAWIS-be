@@ -1,7 +1,3 @@
-"""Fitur Admin (SDD 2, 6.1, 8.2, 9.1): data dasar, destinasi, akun & peran, penugasan
-Pengelola, dan riwayat audit. Semua perubahan dicatat di audit_logs.
-"""
-
 import uuid
 from decimal import Decimal
 
@@ -44,7 +40,7 @@ from app.services.pengelola_service import (
 )
 from app.services.slugs import slugify, unique_slug
 
-SIMILARITY_THRESHOLD = 0.6  # SDD 6.3: cek nama mirip (pg_trgm) sebelum simpan
+SIMILARITY_THRESHOLD = 0.6
 
 
 def _invalidate_public_caches() -> None:
@@ -66,7 +62,6 @@ def _commit(db: Session, conflict_message: str | None = None) -> None:
 
 
 def _flush(db: Session, conflict_message: str) -> None:
-    """flush yang mengubah pelanggaran UNIQUE jadi 409."""
     try:
         db.flush()
     except IntegrityError:
@@ -108,7 +103,7 @@ def _category_out(db: Session, category: Category) -> CategoryCount:
 
 def create_category(db: Session, actor: UserOut, payload: CategoryIn) -> CategoryCount:
     slug = payload.slug or slugify(payload.name, "kategori")
-    next_id = (db.scalar(select(func.max(Category.id))) or 0) + 1  # id SMALLINT tanpa sequence
+    next_id = (db.scalar(select(func.max(Category.id))) or 0) + 1
     category = Category(id=next_id, name=payload.name, slug=slug)
     db.add(category)
     _flush(db, "Nama atau slug kategori sudah dipakai")
@@ -137,7 +132,6 @@ def update_category(db: Session, actor: UserOut, category_id: int, payload: Cate
 
 
 def delete_category(db: Session, actor: UserOut, category_id: int) -> None:
-    """Kategori yang masih dipakai wisata / usaha tidak bisa dihapus (SDD 5.3: RESTRICT)."""
     category = db.get(Category, category_id)
     if category is None:
         raise NotFound("Kategori tidak ditemukan")
@@ -247,7 +241,7 @@ def _similar_names(db: Session, name: str) -> list[str]:
             .order_by(func.similarity(Destination.name, name).desc())
             .limit(5)
         )
-    else:  # SQLite (test): nama sama persis tanpa beda huruf besar/kecil
+    else:
         stmt = select(Destination.name).where(alive, func.lower(Destination.name) == name.lower()).limit(5)
     return list(db.scalars(stmt))
 
@@ -284,7 +278,6 @@ def create_destination(db: Session, actor: UserOut, payload: DestinationCreate):
 
 
 def delete_destination(db: Session, actor: UserOut, destination_id: uuid.UUID) -> None:
-    """Soft delete (SDD 5.3): status jadi DRAFT + deleted_at. Rating & riwayat tetap ada."""
     destination = db.get(Destination, destination_id)
     if destination is None:
         raise NotFound(DESTINATION_NOT_FOUND)
@@ -301,7 +294,6 @@ def delete_destination(db: Session, actor: UserOut, destination_id: uuid.UUID) -
 
 
 def restore_destination(db: Session, actor: UserOut, destination_id: uuid.UUID):
-    """Pulihkan wisata yang dihapus. Status tetap DRAFT sampai Admin menerbitkannya lagi."""
     destination = db.get(Destination, destination_id)
     if destination is None:
         raise NotFound(DESTINATION_NOT_FOUND)
@@ -411,7 +403,7 @@ def _target_user(db: Session, actor: UserOut, user_id: uuid.UUID) -> User:
 
 def _after_account_change(user_id: uuid.UUID) -> None:
     cache_delete(user_cache_key(user_id))
-    revoke_all_user_tokens(user_id)  # sesi lama berakhir, peran baru berlaku saat login ulang
+    revoke_all_user_tokens(user_id)
 
 
 def change_role(db: Session, actor: UserOut, user_id: uuid.UUID, role: UserRole) -> UserAdminOut:
@@ -419,7 +411,7 @@ def change_role(db: Session, actor: UserOut, user_id: uuid.UUID, role: UserRole)
     before = user.role.value
     if user.role != role:
         user.role = role
-        if role != UserRole.PENGELOLA:  # penugasan wisata tidak berlaku lagi
+        if role != UserRole.PENGELOLA:
             db.execute(delete(DestinationManager).where(DestinationManager.user_id == user_id))
         audit.record(db, entity_type="user", entity_id=user_id, action="ROLE_CHANGE", actor_id=actor.id,
                      before={"role": before}, after={"role": role.value})  # fmt: skip

@@ -1,5 +1,3 @@
-"""GET /destinations dan GET /destinations/:slug (SDD 8.2). Boleh diakses tanpa login."""
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -12,7 +10,7 @@ from app.services import destination_service
 
 router = APIRouter(prefix="/destinations", tags=["Destinasi"])
 
-MAX_INT = 2_147_483_647  # batas kolom INTEGER
+MAX_INT = 2_147_483_647
 
 
 @router.get("", response_model=Page[DestinationListItem], summary="Cari, filter, urutkan, kelompokkan wisata")

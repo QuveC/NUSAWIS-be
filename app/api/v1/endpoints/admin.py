@@ -1,9 +1,3 @@
-"""Fitur Admin (SDD 8.2, 9.1): data dasar, destinasi, akun & peran, penugasan, audit.
-
-Daftar kategori, kecamatan, fasilitas, dan ambang keramaian boleh dibaca siapa saja
-(dipakai form & filter frontend); mengubahnya khusus Admin.
-"""
-
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Response, status

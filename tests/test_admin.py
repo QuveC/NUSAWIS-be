@@ -1,5 +1,3 @@
-"""Fitur Admin: data dasar, destinasi, penugasan Pengelola, akun & peran, ambang keramaian, audit."""
-
 import uuid
 
 import pytest
@@ -65,7 +63,7 @@ def test_admin_only(client, db_session, method, path):
 
 
 def test_categories_crud_and_restrict(client, db_session, admin):
-    listing = client.get(f"{API}/categories").json()  # publik
+    listing = client.get(f"{API}/categories").json()
     assert [(c["id"], c["destination_count"]) for c in listing] == [(1, 15), (2, 10), (3, 0)]
 
     created = client.post(f"{API}/categories", json={"name": "Jasa Pemandu"}, headers=admin)
@@ -89,7 +87,7 @@ def test_districts_and_facilities(client, db_session, admin):
     assert [d["name"] for d in client.get(f"{API}/districts").json()] == ["Kuta", "Ubud"]
     new = client.post(f"{API}/districts", json={"name": "Sanur"}, headers=admin).json()
     assert client.patch(f"{API}/districts/{new['id']}", json={"name": "Sanur Kaja"}, headers=admin).json()["name"] == "Sanur Kaja"
-    assert client.delete(f"{API}/districts/1", headers=admin).status_code == 409  # dipakai wisata
+    assert client.delete(f"{API}/districts/1", headers=admin).status_code == 409
     assert client.delete(f"{API}/districts/{new['id']}", headers=admin).status_code == 204
 
     for name in ("Toilet", "Parkir"):
@@ -102,23 +100,22 @@ def test_districts_and_facilities(client, db_session, admin):
 def test_crowd_thresholds(client, db_session, admin):
     assert client.get(f"{API}/settings/crowd-thresholds").json() == {"sedang": 0.4, "ramai": 0.75}
     dest = db_session.scalar(select(Destination).where(Destination.slug == "wisata-00"))
-    set_crowd(db_session, dest, CrowdLevel.SEDANG, 50)  # 50 / 100
+    set_crowd(db_session, dest, CrowdLevel.SEDANG, 50)
 
     bad = client.put(f"{API}/settings/crowd-thresholds", json={"sedang": 0.8, "ramai": 0.5}, headers=admin)
     assert bad.status_code == 422
     response = client.put(f"{API}/settings/crowd-thresholds", json={"sedang": 0.2, "ramai": 0.45}, headers=admin)
     assert response.json() == {"sedang": 0.2, "ramai": 0.45}
     db_session.expire_all()
-    assert db_session.get(CrowdStatus, dest.id).level == CrowdLevel.RAMAI  # dihitung ulang
+    assert db_session.get(CrowdStatus, dest.id).level == CrowdLevel.RAMAI
     assert client.get(f"{API}/destinations/{dest.slug}").json()["crowd"]["level"] == "RAMAI"
 
-    # Input pengunjung berikutnya memakai ambang baru
     db_session.add(DestinationManager(user_id=user_id(db_session, "admin@example.com"), destination_id=dest.id))
     db_session.commit()
     crowd = client.post(
         f"{API}/destinations/{dest.id}/visitor-logs", json={"type": "IN", "count": 30}, headers=admin
     ).json()["crowd"]
-    assert crowd["level"] == "SEDANG"  # 0.30: di antara 0.2 dan 0.45
+    assert crowd["level"] == "SEDANG"
 
 
 # ---------------- Destinasi ----------------
@@ -130,9 +127,8 @@ def test_create_destination(client, db_session, admin):
     body = response.json()
     assert body["slug"] == "air-terjun-baru" and body["status"] == "DRAFT"
     assert body["category"]["id"] == 1 and body["district"]["id"] == 2
-    assert client.get(f"{API}/destinations/air-terjun-baru").status_code == 404  # DRAFT belum publik
+    assert client.get(f"{API}/destinations/air-terjun-baru").status_code == 404
 
-    # Nama mirip -> 409, force -> slug unik otomatis
     similar = client.post(
         f"{API}/destinations", json=NEW_DESTINATION | {"name": "air terjun baru", "address": "Jl. Lain"}, headers=admin
     )
@@ -145,11 +141,9 @@ def test_create_destination(client, db_session, admin):
     )
     assert forced.status_code == 201 and forced.json()["slug"] == "air-terjun-baru-2"
 
-    # Nama + alamat sama persis -> 409 walaupun force
     same = client.post(f"{API}/destinations", json=NEW_DESTINATION | {"force": True}, headers=admin)
     assert same.status_code == 409
 
-    # Terbitkan
     published = client.patch(f"{API}/destinations/{body['id']}", json={"status": "PUBLISHED"}, headers=admin)
     assert published.json()["status"] == "PUBLISHED"
     assert client.get(f"{API}/destinations/air-terjun-baru").status_code == 200
@@ -183,8 +177,8 @@ def test_admin_updates_admin_only_fields(client, db_session, admin):
     assert response.status_code == 200, response.text
     body = response.json()
     assert (body["name"], body["category"]["id"], body["status"]) == ("Pantai Batu Bolong Indah", 2, "VERIFIED")
-    assert body["slug"] == "wisata-00"  # slug tetap supaya URL lama tidak rusak
-    assert client.get(f"{API}/destinations/wisata-00").status_code == 404  # tidak PUBLISHED lagi
+    assert body["slug"] == "wisata-00"
+    assert client.get(f"{API}/destinations/wisata-00").status_code == 404
 
     log = db_session.scalars(select(AuditLog).where(AuditLog.entity_type == "destination")).first()
     assert log.diff["status"] == {"old": "PUBLISHED", "new": "VERIFIED"}
@@ -194,13 +188,13 @@ def test_admin_updates_admin_only_fields(client, db_session, admin):
 def test_soft_delete_and_restore(client, db_session, admin):
     dest = db_session.scalar(select(Destination).where(Destination.slug == "wisata-00"))
     assert client.delete(f"{API}/destinations/{dest.id}", headers=admin).status_code == 204
-    assert client.delete(f"{API}/destinations/{dest.id}", headers=admin).status_code == 204  # idempoten
+    assert client.delete(f"{API}/destinations/{dest.id}", headers=admin).status_code == 204
     assert client.get(f"{API}/destinations/wisata-00").status_code == 404
     assert "wisata-00" not in [d["slug"] for d in client.get(f"{API}/destinations", params={"per_page": 50}).json()["data"]]
 
     db_session.expire_all()
     row = db_session.get(Destination, dest.id)
-    assert row is not None and row.status == DataStatus.DRAFT and row.deleted_at is not None  # data tetap ada
+    assert row is not None and row.status == DataStatus.DRAFT and row.deleted_at is not None
 
     listing = client.get(f"{API}/dashboard/destinations", params={"per_page": 50}, headers=admin).json()
     assert "wisata-00" not in [d["slug"] for d in listing["data"]]
@@ -235,7 +229,7 @@ def test_assign_and_unassign_manager(client, db_session, admin):
     path = f"{API}/destinations/{dest.id}/managers"
 
     assert client.get(f"{API}/dashboard/destinations/{dest.id}", headers=pengelola).status_code == 404
-    for _ in range(2):  # idempoten
+    for _ in range(2):
         managers = client.put(f"{path}/{pid}", headers=admin).json()
     assert [m["email"] for m in managers] == ["pengelola@example.com"]
     assert client.get(f"{API}/dashboard/destinations/{dest.id}", headers=pengelola).status_code == 200
@@ -284,7 +278,7 @@ def test_change_role_revokes_sessions_and_assignments(client, db_session, admin)
 
     response = client.patch(f"{API}/users/{pid}/role", json={"role": "USER"}, headers=admin)
     assert response.status_code == 200 and response.json()["role"] == "USER"
-    assert client.get(f"{API}/users/me", headers=old_session).status_code == 401  # sesi lama dicabut
+    assert client.get(f"{API}/users/me", headers=old_session).status_code == 401
     db_session.expire_all()
     assert db_session.scalars(select(DestinationManager)).all() == []
 
@@ -299,7 +293,7 @@ def test_deactivate_user(client, db_session, admin):
     bid = user_id(db_session, "budi@example.com")
     assert client.patch(f"{API}/users/{bid}/active", json={"is_active": False}, headers=admin).json()["is_active"] is False
     assert client.get(f"{API}/users/me", headers=user_headers).status_code == 401
-    assert login(client, "budi@example.com").status_code == 403  # akun tidak aktif
+    assert login(client, "budi@example.com").status_code == 403
     client.cookies.clear()
     client.patch(f"{API}/users/{bid}/active", json={"is_active": True}, headers=admin)
     assert login(client, "budi@example.com").status_code == 200
@@ -312,7 +306,7 @@ def test_audit_log_listing(client, db_session, admin):
     client.post(f"{API}/categories", json={"name": "Transportasi"}, headers=admin)
     dest = db_session.scalar(select(Destination).where(Destination.slug == "wisata-01"))
     client.patch(f"{API}/destinations/{dest.id}", json={"contact": "0812 0000 1111"}, headers=admin)
-    client.patch(f"{API}/destinations/{dest.id}", json={"contact": "0812 0000 1111"}, headers=admin)  # tanpa perubahan
+    client.patch(f"{API}/destinations/{dest.id}", json={"contact": "0812 0000 1111"}, headers=admin)
 
     logs = client.get(f"{API}/audit-logs", headers=admin).json()
     assert logs["meta"]["total"] == 2

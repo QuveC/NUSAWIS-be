@@ -1,8 +1,3 @@
-"""Query fitur Pengelola: penugasan wisata, log pengunjung, keramaian, dashboard.
-
-Tidak commit sendiri: dipanggil di dalam transaksi service.
-"""
-
 import uuid
 from datetime import datetime
 
@@ -32,7 +27,6 @@ def destination_exists(db: Session, destination_id: uuid.UUID) -> bool:
 
 
 def managed_filter(user_id: uuid.UUID | None):
-    """Kondisi WHERE: wisata yang dipegang user. None (Admin) = semua wisata."""
     if user_id is None:
         return true()
     return Destination.id.in_(
@@ -44,10 +38,6 @@ def managed_filter(user_id: uuid.UUID | None):
 
 
 def lock_destination(db: Session, destination_id: uuid.UUID) -> int | None:
-    """Kunci baris destinasi (FOR UPDATE) supaya input pengunjung bersamaan dihitung bergantian.
-
-    Return kapasitas. Destinasi tidak ada -> LookupError.
-    """
     row = db.execute(
         select(Destination.id, Destination.capacity).where(Destination.id == destination_id).with_for_update()
     ).first()
@@ -57,7 +47,6 @@ def lock_destination(db: Session, destination_id: uuid.UUID) -> int | None:
 
 
 def totals_since(db: Session, destination_id: uuid.UUID, since: datetime) -> tuple[int, int]:
-    """(total masuk, total keluar) sejak `since`."""
     total_in, total_out = db.execute(
         select(
             func.coalesce(func.sum(case((VisitorLog.type == VisitType.IN, VisitorLog.count), else_=0)), 0),
@@ -75,7 +64,6 @@ def add_log(
     count: int,
     recorded_at: datetime,
 ) -> None:
-    # Core insert (tanpa RETURNING id), jadi tidak bergantung pada tipe kolom id di database.
     db.execute(
         insert(VisitorLog).values(
             destination_id=destination_id,
@@ -90,8 +78,6 @@ def add_log(
 def save_crowd(
     db: Session, destination_id: uuid.UUID, current: int, level: CrowdLevel | None, now: datetime
 ) -> None:
-    """Simpan keramaian terkini. Level None (kapasitas kosong) -> baris crowd_status dihapus,
-    supaya wisata itu tampil "belum ada data" (SDD 7.3: keramaian tidak dihitung)."""
     if level is None:
         db.execute(delete(CrowdStatus).where(CrowdStatus.destination_id == destination_id))
         return
@@ -128,7 +114,6 @@ def count_logs(db: Session, destination_id: uuid.UUID, start: datetime, end: dat
 def list_logs(
     db: Session, destination_id: uuid.UUID, start: datetime, end: datetime, *, page: int, per_page: int
 ) -> list[tuple[VisitorLog, uuid.UUID | None, str | None]]:
-    """Log dalam rentang [start, end), terbaru dulu, beserta nama pencatat."""
     stmt = (
         select(VisitorLog.type, VisitorLog.count, VisitorLog.recorded_at, User.id, User.name)
         .outerjoin(User, User.id == VisitorLog.recorded_by)
@@ -145,8 +130,6 @@ def list_logs(
 
 
 def logs_between(db: Session, destination_id: uuid.UUID, start: datetime, end: datetime):
-    """(waktu, tipe, jumlah) dalam rentang [start, end). Dikelompokkan per hari di service
-    supaya batas hari lokal sama di Postgres & SQLite."""
     return db.execute(
         select(VisitorLog.recorded_at, VisitorLog.type, VisitorLog.count).where(
             VisitorLog.destination_id == destination_id,
@@ -187,10 +170,6 @@ def managed_rows(
     per_page: int = 0,
     conditions=(),
 ):
-    """Wisata yang dipegang (atau semua, untuk Admin) + total masuk/keluar sejak `since`.
-
-    Return [(Destination, total_in, total_out, last_at)], urut nama. page None = semua.
-    """
     totals = _today_totals(since)
     stmt = (
         select(Destination, totals.c.total_in, totals.c.total_out, totals.c.last_at)
@@ -204,7 +183,6 @@ def managed_rows(
 
 
 def managed_totals(db: Session, manager_id: uuid.UUID | None, since: datetime):
-    """[(capacity, total_in, total_out)] semua wisata yang dipegang, untuk ringkasan dashboard."""
     totals = _today_totals(since)
     stmt = (
         select(Destination.capacity, totals.c.total_in, totals.c.total_out)
@@ -215,6 +193,5 @@ def managed_totals(db: Session, manager_id: uuid.UUID | None, since: datetime):
 
 
 def get_destination_full(db: Session, destination_id: uuid.UUID) -> Destination | None:
-    """Detail wisata apa pun statusnya (untuk Pengelola / Admin)."""
     stmt = select(Destination).where(Destination.id == destination_id).execution_options(populate_existing=True)
     return db.scalars(stmt).unique().first()

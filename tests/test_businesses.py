@@ -1,5 +1,3 @@
-"""POST /businesses dan GET /businesses/me."""
-
 import uuid
 from datetime import datetime, timezone
 
@@ -37,7 +35,6 @@ def business_rows(db) -> int:
 
 
 def reject_pending(db, reason="Data tidak lengkap"):
-    """Pengelola menolak semua pengajuan PENDING (fitur Pengelola belum dibuat)."""
     db.execute(
         update(Business)
         .where(Business.status == BusinessStatus.PENDING)
@@ -49,7 +46,7 @@ def reject_pending(db, reason="Data tidak lengkap"):
 def test_requires_login_and_user_role(client, db_session, categories):
     assert client.post(URL, json=FORM).status_code == 401
     assert client.get(f"{URL}/me").status_code == 401
-    for i, role in enumerate([UserRole.PENGELOLA, UserRole.ADMIN]):  # SDD 9.1
+    for i, role in enumerate([UserRole.PENGELOLA, UserRole.ADMIN]):
         headers = auth_headers(client, f"staf{i}@example.com", role=role, db=db_session)
         assert client.post(URL, json=FORM, headers=headers).status_code == 403
         assert client.get(f"{URL}/me", headers=headers).status_code == 403
@@ -96,7 +93,7 @@ def test_rejected_is_final_but_user_can_apply_again(client, db_session, categori
 
     r = client.post(URL, json={**FORM, "name": "Warung Sate Baru"}, headers=headers)
     assert r.status_code == 201
-    latest = client.get(f"{URL}/me", headers=headers).json()  # yang terbaru
+    latest = client.get(f"{URL}/me", headers=headers).json()
     assert latest["name"] == "Warung Sate Baru" and latest["status"] == "PENDING"
 
 
@@ -117,7 +114,7 @@ def test_user_cannot_set_status_or_owner(client, db_session, categories):
         ({"name": "x" * 151}, "name"),
         ({"name": "<script>alert(1)</script>"}, "name"),
         ({"category_id": 0}, "category_id"),
-        ({"category_id": 99}, "category_id"),  # tidak ada di tabel categories
+        ({"category_id": 99}, "category_id"),
         ({"contact": "hubungi saya"}, "contact"),
         ({"description": "x" * (settings.BUSINESS_DESCRIPTION_MAX_LENGTH + 1)}, "description"),
         ({"address": "x" * 501}, "address"),
@@ -140,7 +137,6 @@ def test_optional_fields_may_be_empty(client, db_session, categories):
 
 
 def test_database_enforces_one_active_business(db_session, categories):
-    """Jaring pengaman kalau dua request lolos pengecekan bersamaan."""
     user = User(name="Budi", email="budi@example.com", password_hash="x")
     db_session.add(user)
     db_session.commit()
@@ -152,7 +148,7 @@ def test_database_enforces_one_active_business(db_session, categories):
         db_session.commit()
     db_session.rollback()
 
-    db_session.add(  # REJECTED tidak dihitung
+    db_session.add(
         Business(owner_id=user.id, category_id=1, name="Lama", status=BusinessStatus.REJECTED, reject_reason="X")
     )
     db_session.commit()

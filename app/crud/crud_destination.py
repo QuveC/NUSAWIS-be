@@ -1,9 +1,3 @@
-"""Query destinasi: daftar, pencarian, filter, urutan, dan detail (SDD 7.1 & 7.2).
-
-Hanya destinasi PUBLISHED yang bisa dilihat publik. Semua nilai dari user masuk ke SQL
-lewat bind parameter (query berparameter, SDD 6.3).
-"""
-
 import uuid
 from dataclasses import dataclass
 from typing import Literal
@@ -17,13 +11,10 @@ from app.core.clock import crowd_fresh_since
 from app.core.config import settings
 from app.models.destination import Category, CrowdLevel, CrowdStatus, DataStatus, Destination, District
 
-# Whitelist urutan & pengelompokan (SDD 7.2)
 SortOption = Literal["relevance", "name", "price_asc", "price_desc", "rating", "updated"]
 GroupOption = Literal["category", "district"]
-# fulltext = websearch_to_tsquery pada search_vector; trigram = fallback similarity(name, q)
 SearchMode = Literal["fulltext", "trigram"]
 
-# Kolom yang dibutuhkan daftar (DestinationListItem). Kolom besar seperti description tidak diambil.
 LIST_COLUMNS = (
     Destination.id,
     Destination.name,
@@ -39,13 +30,13 @@ LIST_COLUMNS = (
 
 @dataclass(frozen=True)
 class DestinationFilters:
-    q: str | None = None  # kata kunci yang sudah dinormalisasi (huruf kecil, rapi)
+    q: str | None = None
     category_id: int | None = None
     district_id: int | None = None
-    max_price: int | None = None  # 0 = hanya yang gratis
+    max_price: int | None = None
     min_rating: float | None = None
-    facilities: tuple[str, ...] = ()  # wajib punya SEMUA fasilitas ini
-    crowd_levels: tuple[str, ...] = ()  # salah satu dari level ini
+    facilities: tuple[str, ...] = ()
+    crowd_levels: tuple[str, ...] = ()
 
 
 def is_postgres(db: Session) -> bool:
@@ -56,7 +47,6 @@ def is_postgres(db: Session) -> bool:
 
 
 def _search(db: Session, q: str, mode: SearchMode) -> tuple[ColumnElement[bool], ColumnElement]:
-    """Return (kondisi cocok, skor relevansi) untuk kata kunci `q`."""
     if is_postgres(db):
         if mode == "trigram":
             similarity = func.similarity(Destination.name, q)
@@ -67,8 +57,6 @@ def _search(db: Session, q: str, mode: SearchMode) -> tuple[ColumnElement[bool],
         rank = cast(func.ts_rank(Destination.search_vector, query), Double)
         return Destination.search_vector.bool_op("@@")(query), rank
 
-    # SQLite (dipakai test) tidak punya full-text search Postgres: cocokkan per kata
-    # di nama + deskripsi. Fallback trigram tidak tersedia.
     if mode == "trigram":
         return false(), literal(0.0)
     words = q.split()
@@ -81,9 +69,8 @@ def _search(db: Session, q: str, mode: SearchMode) -> tuple[ColumnElement[bool],
 
 def _has_all_facilities(db: Session, facilities: tuple[str, ...]) -> ColumnElement[bool]:
     if is_postgres(db):
-        # facilities @> ARRAY[...]  -> memakai GIN index ix_destinations_facilities
         return Destination.facilities.bool_op("@>")(literal(list(facilities), type_=ARRAY(Text)))
-    conditions = []  # SQLite: kolom disimpan sebagai JSON array
+    conditions = []
     for facility in facilities:
         items = func.json_each(Destination.facilities).table_valued("value")
         conditions.append(exists(select(1).select_from(items).where(items.c.value == facility)))
@@ -91,7 +78,6 @@ def _has_all_facilities(db: Session, facilities: tuple[str, ...]) -> ColumnEleme
 
 
 def _crowd_in(levels: tuple[str, ...]) -> ColumnElement[bool]:
-    """Level keramaian salah satu dari `levels`, dan datanya masih segar (SDD 7.3)."""
     fresh_since = crowd_fresh_since()
     return exists().where(
         CrowdStatus.destination_id == Destination.id,
@@ -103,14 +89,12 @@ def _crowd_in(levels: tuple[str, ...]) -> ColumnElement[bool]:
 def _conditions(
     db: Session, filters: DestinationFilters, mode: SearchMode
 ) -> tuple[list[ColumnElement[bool]], ColumnElement | None]:
-    """Semua kondisi WHERE + skor relevansi (None kalau tidak ada kata kunci)."""
     conditions = [Destination.status == DataStatus.PUBLISHED]
     if filters.category_id is not None:
         conditions.append(Destination.category_id == filters.category_id)
     if filters.district_id is not None:
         conditions.append(Destination.district_id == filters.district_id)
     if filters.max_price is not None:
-        # Harga masuk lewat price_min. Destinasi yang harganya belum diisi tidak ikut.
         conditions.append(Destination.price_min <= filters.max_price)
     if filters.min_rating is not None:
         conditions.append(func.coalesce(Destination.avg_rating, 0) >= filters.min_rating)
@@ -130,7 +114,6 @@ def _conditions(
 
 
 def _order_by(sort: SortOption, group_by: GroupOption | None, rank: ColumnElement | None) -> list:
-    """Kolom ORDER BY. `id` selalu paling akhir supaya urutan stabil antar halaman (SDD 7.2)."""
     keys = []
     if group_by == "category":
         keys.append(Category.name.asc())
@@ -150,7 +133,7 @@ def _order_by(sort: SortOption, group_by: GroupOption | None, rank: ColumnElemen
         ]
     elif sort == "updated":
         keys += [Destination.updated_at.desc()]
-    else:  # "name", atau "relevance" tanpa kata kunci
+    else:
         keys += [Destination.name.asc()]
     return [*keys, Destination.id.asc()]
 
@@ -177,8 +160,6 @@ def list_destinations(
         .offset((page - 1) * per_page)
         .limit(per_page)
     )
-    # Kolom category/district untuk pengelompokan: join eksplisit (relasi lazy="joined"
-    # memakai alias sendiri yang tidak bisa dipakai di ORDER BY).
     if group_by == "category":
         stmt = stmt.join(Category, Category.id == Destination.category_id)
     elif group_by == "district":

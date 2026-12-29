@@ -1,5 +1,3 @@
-"""Log anonim pencarian & kunjungan, dan KPI dashboard (Admin & Pengelola)."""
-
 import redis
 from sqlalchemy import func, select
 
@@ -19,17 +17,17 @@ def rows(db, model) -> int:
 def test_search_and_visit_are_queued_then_flushed(client, db_session, redis_client):
     seed_destinations(db_session)
     client.get(f"{API}/destinations", params={"q": "  Pantai  Batu ", "category_id": 1})
-    client.get(f"{API}/destinations", params={"q": "pantai batu", "category_id": 1})  # dari cache, tetap dicatat
+    client.get(f"{API}/destinations", params={"q": "pantai batu", "category_id": 1})
     client.get(f"{API}/destinations", params={"q": "tidakada"})
     client.get(f"{API}/destinations/wisata-00")
     assert redis_client.llen(stats_service.QUEUE_KEY) == 4
-    assert rows(db_session, SearchLog) == 0  # belum dipindah
+    assert rows(db_session, SearchLog) == 0
 
     assert stats_service.flush(db_session) == 4
     logs = db_session.scalars(select(SearchLog).order_by(SearchLog.id)).all()
     assert [(log.keyword, log.result_count) for log in logs] == [("pantai batu", 1), ("pantai batu", 1), ("tidakada", 0)]
     assert logs[0].filters["category_id"] == 1 and logs[0].day == local_today()
-    assert not hasattr(SearchLog, "user_id") and not hasattr(SearchLog, "ip")  # anonim
+    assert not hasattr(SearchLog, "user_id") and not hasattr(SearchLog, "ip")
     assert rows(db_session, VisitLog) == 1
     assert redis_client.llen(stats_service.QUEUE_KEY) == 0
 
@@ -58,7 +56,7 @@ def test_admin_kpi(client, db_session):
     for slug in ("wisata-00", "wisata-00", "wisata-01"):
         client.get(f"{API}/destinations/{slug}")
     client.get(f"{API}/destinations", params={"q": "pantai"})
-    client.get(f"{API}/destinations", params={"q": "pantai", "page": 2})  # halaman 2 tidak dihitung
+    client.get(f"{API}/destinations", params={"q": "pantai", "page": 2})
     client.get(f"{API}/destinations", params={"q": "gunung salju"})
     client.post(f"{API}/destinations/{dests[0].id}/visitor-logs", json={"type": "IN", "count": 12}, headers=admin)
 

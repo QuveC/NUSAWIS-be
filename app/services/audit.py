@@ -1,11 +1,3 @@
-"""Riwayat perubahan (SDD 4.1 audit, 4.4 "semua modul yang menulis data").
-
-Dicatat di transaksi yang sama dengan perubahannya, jadi riwayat tidak mungkin tertinggal
-atau tercatat untuk perubahan yang gagal. Yang dicatat: tulis data oleh Admin, Pengelola,
-dan Pelaku Usaha. Data pribadi wisatawan (rating, favorit, itinerary) dan log pengunjung
-tidak dicatat di sini.
-"""
-
 import enum
 import uuid
 from datetime import date, datetime
@@ -38,7 +30,6 @@ def snapshot(obj: Any, fields) -> dict:
 
 
 def diff(before: dict | None, after: dict | None) -> dict:
-    """{field: {"old": ..., "new": ...}} hanya untuk field yang berubah."""
     before, after = before or {}, after or {}
     changes = {}
     for key in sorted(set(before) | set(after)):
@@ -58,7 +49,6 @@ def record(
     before: dict | None = None,
     after: dict | None = None,
 ) -> None:
-    """Tambah satu baris audit (tanpa commit). UPDATE tanpa perubahan tidak dicatat."""
     changes = diff(before, after)
     if action == "UPDATE" and not changes:
         return

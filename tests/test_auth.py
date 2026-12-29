@@ -1,5 +1,3 @@
-"""Register, login (cookie), logout, profil, ganti password, format error."""
-
 import jwt
 import pytest
 
@@ -19,20 +17,19 @@ def test_register_login_and_profile_with_cookie(client):
     r = login(client)
     assert r.status_code == 200
     assert r.json()["email"] == "tester@example.com"
-    assert "access_token" not in r.json()  # token tidak dikirim di body (SDD ADR-03)
+    assert "access_token" not in r.json()
 
     cookie = r.headers["set-cookie"].lower()
     assert "access_token=" in cookie
     assert "httponly" in cookie and "samesite=lax" in cookie and "path=/" in cookie
 
-    # Cookie otomatis dikirim client di request berikutnya.
     me = client.get(f"{API}/users/me")
     assert me.status_code == 200 and me.json()["email"] == "tester@example.com"
 
 
 def test_bearer_header_also_accepted(client):
     headers = auth_headers(client)
-    assert client.get(f"{API}/users/me").status_code == 401  # cookie sudah dikosongkan
+    assert client.get(f"{API}/users/me").status_code == 401
     assert client.get(f"{API}/users/me", headers=headers).status_code == 200
 
 
@@ -43,7 +40,7 @@ def test_register_validation(client):
     assert error["code"] == "VALIDATION_FAILED"
     assert "password" in error["details"]
 
-    r = register(client, role="ADMIN")  # field role tidak boleh diisi
+    r = register(client, role="ADMIN")
     assert r.status_code == 422 and "role" in error_of(r)["details"]
 
 
@@ -55,7 +52,6 @@ def test_register_duplicate_email(client):
 
 
 def test_seeded_test_domain_account_can_login(client, db_session):
-    """Akun dummy `@nusawis.test` sudah ada di database tim: login dan semua respons harus jalan."""
     db_session.add(
         User(name="Admin Dummy", email="admin@nusawis.test", password_hash=hash_password(PASSWORD), role=UserRole.ADMIN)
     )
@@ -93,7 +89,7 @@ def test_account_locked_after_5_failed_logins(client):
     register(client)
     for _ in range(settings.LOGIN_MAX_FAILED_ATTEMPTS):
         assert login(client, password="Salah#1234").status_code == 401
-    r = login(client)  # password benar pun ditolak selama dikunci
+    r = login(client)
     assert r.status_code == 429
     assert error_of(r)["code"] == "TOO_MANY_REQUESTS"
     assert int(r.headers["Retry-After"]) > 0
@@ -113,7 +109,6 @@ def test_logout_revokes_session_and_clears_cookie(client):
     assert r.status_code == 200
     assert 'access_token=""' in r.headers["set-cookie"] or "max-age=0" in r.headers["set-cookie"].lower()
 
-    # Token lama tidak bisa dipakai lagi walaupun belum kedaluwarsa.
     r = client.get(f"{API}/users/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 401
 
@@ -127,7 +122,7 @@ def test_change_password_ends_all_sessions(client):
     )
     assert r.status_code == 200
     assert client.get(f"{API}/users/me", headers=headers).status_code == 401
-    assert login(client, password="Baru#56789").status_code == 200  # cookie sesi baru
+    assert login(client, password="Baru#56789").status_code == 200
 
     r = client.post(
         f"{API}/users/me/password",
@@ -138,7 +133,7 @@ def test_change_password_ends_all_sessions(client):
 
 def test_update_profile_refreshes_cache(client, redis_client):
     headers = auth_headers(client)
-    client.get(f"{API}/users/me", headers=headers)  # data user masuk cache
+    client.get(f"{API}/users/me", headers=headers)
     r = client.patch(f"{API}/users/me", json={"name": "Nama Baru"}, headers=headers)
     assert r.status_code == 200 and r.json()["name"] == "Nama Baru"
     assert client.get(f"{API}/users/me", headers=headers).json()["name"] == "Nama Baru"

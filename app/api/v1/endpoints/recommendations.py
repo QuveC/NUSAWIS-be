@@ -1,5 +1,3 @@
-"""GET /recommendations (SDD 8.2). Tamu mendapat rekomendasi global, User rekomendasi personal."""
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

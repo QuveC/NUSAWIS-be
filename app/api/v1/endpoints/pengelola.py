@@ -1,9 +1,3 @@
-"""Fitur Pengelola (SDD 8.2): input pengunjung, statistik, update info wisata, dashboard.
-
-Pengelola hanya bisa mengakses wisata yang ditugaskan kepadanya; Admin semua wisata.
-Wisata yang bukan miliknya -> 404.
-"""
-
 import uuid
 from datetime import date
 

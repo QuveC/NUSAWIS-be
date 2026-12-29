@@ -1,5 +1,3 @@
-"""Fitur Pengelola: input pengunjung, keramaian, statistik, dashboard, update info wisata."""
-
 import uuid
 from datetime import timedelta
 
@@ -52,7 +50,7 @@ def crowd_row(db, destination):
         (75, 100, CrowdLevel.SEDANG),
         (76, 100, CrowdLevel.RAMAI),
         (150, 100, CrowdLevel.RAMAI),
-        (10, None, None),  # kapasitas kosong = tidak dihitung
+        (10, None, None),
     ],
 )
 def test_crowd_level_thresholds(current, capacity, level):
@@ -68,7 +66,7 @@ def test_apply_visit_rejects_too_many_out():
 
 def test_crowd_data_resets_at_local_midnight():
     midnight = day_start_utc(local_today())
-    assert crowd_fresh_since(midnight + timedelta(hours=2)) == midnight  # 6 jam lalu = kemarin
+    assert crowd_fresh_since(midnight + timedelta(hours=2)) == midnight
     later = midnight + timedelta(hours=10)
     assert crowd_fresh_since(later) == later - timedelta(hours=6)
 
@@ -102,7 +100,6 @@ def test_pengelola_only_reaches_own_destinations(client, db_session):
         assert response.status_code == 404
         assert error_of(response)["message"] == "Destinasi tidak ditemukan"
 
-    # Admin boleh ke semua wisata
     assert visit(client, admin(client, db_session), other, "IN", 1).status_code == 201
 
 
@@ -110,7 +107,7 @@ def test_pengelola_only_reaches_own_destinations(client, db_session):
 
 
 def test_visitor_in_out_updates_crowd(client, db_session):
-    dest = seed_destinations(db_session)[0]  # kapasitas 100
+    dest = seed_destinations(db_session)[0]
     headers = pengelola(client, db_session, destinations=[dest])
 
     response = visit(client, headers, dest, "IN", 50)
@@ -135,14 +132,13 @@ def test_visitor_in_out_updates_crowd(client, db_session):
     assert crowd["current_visitors"] == 30 and crowd["level"] == "SEPI"
     row = crowd_row(db_session, dest)
     assert (row.current_visitors, row.level) == (30, CrowdLevel.SEPI)
-    assert len(db_session.scalars(select(VisitorLog)).all()) == 2  # OUT yang ditolak tidak tersimpan
+    assert len(db_session.scalars(select(VisitorLog)).all()) == 2
 
-    # Terlihat publik: detail & filter keramaian (cache pencarian dibuang)
     public = client.get(f"{DEST}/{dest.slug}").json()["crowd"]
     assert public["level"] == "SEPI" and public["current_visitors"] == 30
     slugs = [d["slug"] for d in client.get(DEST, params={"crowd_level": "SEPI"}).json()["data"]]
     assert dest.slug in slugs
-    visit(client, headers, dest, "IN", 70)  # 100 / 100 -> RAMAI
+    visit(client, headers, dest, "IN", 70)
     slugs = [d["slug"] for d in client.get(DEST, params={"crowd_level": "SEPI"}).json()["data"]]
     assert dest.slug not in slugs
 
@@ -164,7 +160,7 @@ def test_capacity_empty_means_crowd_not_computed(client, db_session):
 
     crowd = visit(client, headers, dest, "IN", 10).json()["crowd"]
     assert crowd["current_visitors"] == 10 and crowd["level"] is None and crowd["ratio"] is None
-    assert crowd_row(db_session, dest) is None  # data lama tidak ditampilkan lagi
+    assert crowd_row(db_session, dest) is None
 
 
 def test_yesterdays_visitors_are_not_counted(client, db_session):
@@ -174,7 +170,7 @@ def test_yesterdays_visitors_are_not_counted(client, db_session):
     db_session.add(VisitorLog(destination_id=dest.id, type=VisitType.IN, count=80, recorded_at=yesterday))
     db_session.commit()
 
-    assert visit(client, headers, dest, "OUT", 1).status_code == 409  # hari ini masih 0
+    assert visit(client, headers, dest, "OUT", 1).status_code == 409
     assert visit(client, headers, dest, "IN", 5).json()["crowd"]["current_visitors"] == 5
 
 
@@ -219,9 +215,9 @@ def test_dashboard_for_pengelola_and_admin(client, db_session):
     dests = seed_destinations(db_session)
     draft = next(d for d in dests if d.status == DataStatus.DRAFT)
     headers = pengelola(client, db_session, destinations=[dests[0], dests[1], draft])
-    visit(client, headers, dests[0], "IN", 80)  # RAMAI
-    visit(client, headers, dests[1], "IN", 10)  # SEPI
-    visit(client, admin(client, db_session), dests[5], "IN", 3)  # bukan milik pengelola
+    visit(client, headers, dests[0], "IN", 80)
+    visit(client, headers, dests[1], "IN", 10)
+    visit(client, admin(client, db_session), dests[5], "IN", 3)
 
     stats = client.get(f"{DASH}/stats", headers=headers).json()
     assert stats == {
@@ -230,7 +226,7 @@ def test_dashboard_for_pengelola_and_admin(client, db_session):
         "today_in": 90,
         "today_out": 0,
         "current_visitors": 90,
-        "crowd_levels": {"SEPI": 1, "SEDANG": 0, "RAMAI": 1, "unknown": 1},  # draft tanpa kapasitas
+        "crowd_levels": {"SEPI": 1, "SEDANG": 0, "RAMAI": 1, "unknown": 1},
         "businesses_pending": 0,
     }
 
@@ -254,9 +250,9 @@ def test_dashboard_for_pengelola_and_admin(client, db_session):
 
 
 def test_update_destination_info(client, db_session):
-    dest = seed_destinations(db_session)[1]  # harga 10.000 - 15.000
+    dest = seed_destinations(db_session)[1]
     headers = pengelola(client, db_session, destinations=[dest])
-    client.get(DEST, params={"max_price": 5_000})  # isi cache pencarian
+    client.get(DEST, params={"max_price": 5_000})
 
     response = client.patch(
         f"{DEST}/{dest.id}",
@@ -283,7 +279,6 @@ def test_update_destination_info(client, db_session):
 
     db_session.expire_all()
     assert db_session.get(Destination, dest.id).updated_by is not None
-    # Cache pencarian dibuang: perubahan harga langsung terlihat
     slugs = [d["slug"] for d in client.get(DEST, params={"max_price": 5_000}).json()["data"]]
     assert dest.slug in slugs
 
@@ -291,8 +286,8 @@ def test_update_destination_info(client, db_session):
 @pytest.mark.parametrize(
     "body, field",
     [
-        ({"price_max": 1_000}, "price_max"),  # lebih kecil dari price_min 10.000
-        ({"name": "Ganti Nama"}, "name"),  # wewenang Admin
+        ({"price_max": 1_000}, "price_max"),
+        ({"name": "Ganti Nama"}, "name"),
         ({"status": "DRAFT"}, "status"),
         ({"address": None}, "address"),
         ({"contact": "bukan nomor"}, "contact"),
@@ -312,7 +307,7 @@ def test_update_destination_validation(client, db_session, body, field):
 def test_capacity_change_recomputes_todays_level(client, db_session):
     dest = seed_destinations(db_session)[0]
     headers = pengelola(client, db_session, destinations=[dest])
-    visit(client, headers, dest, "IN", 50)  # 50 / 100 SEDANG
+    visit(client, headers, dest, "IN", 50)
 
     body = client.patch(f"{DEST}/{dest.id}", json={"capacity": 60}, headers=headers).json()
     assert body["crowd_today"]["level"] == "RAMAI"

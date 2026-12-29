@@ -1,5 +1,3 @@
-"""Itinerary & estimasi budget (SDD 7.7, 8.2). Khusus User, hanya itinerary miliknya."""
-
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Response, status

@@ -1,5 +1,3 @@
-"""POST /auth/register, /auth/login, /auth/logout (SDD 8.2)."""
-
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
@@ -14,7 +12,6 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 
 
 def _cookie_options() -> dict:
-    # SDD ADR-03: httpOnly (tidak bisa dibaca JavaScript), Secure (hanya HTTPS), SameSite.
     return {
         "key": settings.COOKIE_NAME,
         "httponly": True,

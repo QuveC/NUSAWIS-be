@@ -1,5 +1,3 @@
-"""Dashboard Usaha (Pelaku Usaha): profil, produk/jasa, foto."""
-
 import uuid
 from pathlib import Path
 
@@ -58,7 +56,7 @@ def test_dashboard_and_linked_destination(client, db_session, owner):
     dest = db_session.scalar(select(Destination).where(Destination.slug == "wisata-02"))
     db_session.execute(update(Business).where(Business.id == business_id).values(destination_id=dest.id))
     db_session.commit()
-    client.get(f"{API}/destinations/wisata-02")  # 2 kunjungan anonim
+    client.get(f"{API}/destinations/wisata-02")
     client.get(f"{API}/destinations/wisata-02")
     linked = client.get(f"{URL}/me/dashboard", headers=headers).json()["destination"]
     assert linked["slug"] == "wisata-02" and linked["views_30d"] == 2
@@ -71,7 +69,7 @@ def test_update_profile_is_audited(client, db_session, owner):
     )
     assert response.status_code == 200
     assert (response.json()["name"], response.json()["category"]["id"]) == ("Sate Budi Asli", 2)
-    assert response.json()["status"] == "APPROVED"  # tidak kembali ke verifikasi
+    assert response.json()["status"] == "APPROVED"
     log = db_session.scalar(select(AuditLog).where(AuditLog.entity_type == "business"))
     assert log.diff["name"] == {"old": "Warung Sate Budi", "new": "Sate Budi Asli"}
 
@@ -94,7 +92,6 @@ def test_products_crud(client, db_session, owner):
     for body in ({"price": -1}, {"name": "x"}, {"name": None}, {"business_id": str(uuid.uuid4())}):
         assert client.patch(f"{URL}/me/products/{pid}", json=body, headers=headers).status_code == 422
 
-    # Produk usaha lain -> 404
     other, _ = make_owner(client, db_session, "lain@example.com")
     assert client.patch(f"{URL}/me/products/{pid}", json={"price": 1}, headers=other).status_code == 404
     assert client.delete(f"{URL}/me/products/{pid}", headers=other).status_code == 404
@@ -121,7 +118,7 @@ def test_product_photo_replaces_file(client, db_session, owner):
     second = client.post(f"{URL}/me/products/{pid}/photo", files={"file": ("b.jpg", JPG, "image/jpeg")}, headers=headers)
     new_url = second.json()["photo_url"]
     assert new_url.endswith(".jpg") and media_path(new_url).exists()
-    assert not media_path(old_url).exists()  # file lama dihapus
+    assert not media_path(old_url).exists()
 
     client.delete(f"{URL}/me/products/{pid}", headers=headers)
     assert not media_path(new_url).exists()
@@ -152,7 +149,7 @@ def test_business_photos(client, db_session, owner, monkeypatch):
 @pytest.mark.parametrize(
     "filename, content, message",
     [
-        ("virus.png", b"MZ\x90\x00 bukan gambar", "Hanya gambar JPG, PNG, atau WebP"),  # nama .png, isi bukan
+        ("virus.png", b"MZ\x90\x00 bukan gambar", "Hanya gambar JPG, PNG, atau WebP"),
         ("kosong.png", b"", "File kosong"),
         ("besar.png", PNG + b"\x00" * (2 * 1024 * 1024), "Ukuran maksimal 2 MB"),
         ("gambar.svg", b"<svg xmlns='http://www.w3.org/2000/svg'></svg>", "Hanya gambar JPG, PNG, atau WebP"),

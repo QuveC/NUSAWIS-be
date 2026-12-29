@@ -1,10 +1,3 @@
-"""Dashboard Usaha untuk Pelaku Usaha (SDD 2, 8.2: GET/PATCH /businesses/me, /products).
-
-Hanya usaha APPROVED milik user (dependency `business_owner`). Keputusan (6 Des 2026,
-bagian terbuka D-07): perubahan profil langsung berlaku tanpa verifikasi ulang, tetapi
-semuanya dicatat di audit_logs sehingga Pengelola / Admin bisa menelusurinya.
-"""
-
 import uuid
 from datetime import timedelta
 
@@ -40,7 +33,7 @@ PRODUCT_NOT_FOUND = "Produk tidak ditemukan"
 
 def _business(db: Session, owner: BusinessOwner) -> Business:
     business = crud_business.get_for_review(db, owner.business_id)
-    if business is None:  # dihapus di antara cek akses dan query
+    if business is None:
         raise NotFound("Usaha tidak ditemukan")
     return business
 

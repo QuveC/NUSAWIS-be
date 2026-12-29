@@ -1,14 +1,3 @@
-"""Itinerary & estimasi budget (SDD 7.7, 8.2). Khusus User, hanya itinerary miliknya.
-
-Endpoint SDD: POST /itineraries, PATCH /itineraries/:id/items, GET /itineraries/:id/budget.
-Ditambah GET daftar/detail, PATCH data perjalanan, dan DELETE supaya bisa dipakai frontend.
-
-- Jadwal disimpan utuh lewat PATCH /items (daftar lama diganti seluruhnya, satu transaksi).
-- estimated_budget = jumlah est_cost x num_people, dihitung ulang setiap jadwal atau
-  jumlah orang berubah.
-- Itinerary milik orang lain dijawab 404 supaya keberadaannya tidak bocor (SDD 9.2).
-"""
-
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -128,7 +117,6 @@ def _recompute_budget(db: Session, itinerary: Itinerary) -> None:
 
 
 def _run(db: Session, action):
-    """Jalankan `action` dalam transaksi: commit kalau berhasil, rollback kalau error."""
     try:
         result = action()
         db.commit()
@@ -215,8 +203,6 @@ def delete(db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID) -> None:
 
 
 def build_item_rows(db: Session, itinerary: Itinerary, items: list[ItineraryItemIn]) -> list[ItineraryItem]:
-    """Validasi seluruh jadwal untuk `itinerary` (tanggal saat ini) lalu buat barisnya.
-    Satu item salah -> 422 dengan details per item, tidak ada yang disimpan."""
     num_days = itinerary.num_days
     errors: dict[str, str] = {}
 
@@ -277,8 +263,6 @@ def save_rows(db: Session, itinerary: Itinerary, rows: list[ItineraryItem]) -> N
 def replace_items(
     db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID, payload: ItineraryItemsIn
 ) -> ItineraryDetail:
-    """Ganti seluruh jadwal. Semua item divalidasi dulu; satu saja salah -> tidak ada yang disimpan."""
-
     def action():
         itinerary = _owned(db, user_id, itinerary_id, lock=True)
         save_rows(db, itinerary, build_item_rows(db, itinerary, payload.items))
@@ -290,9 +274,6 @@ def replace_items(
 def save_full(
     db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID, payload: ItinerarySave
 ) -> ItineraryDetail:
-    """Simpan data perjalanan + seluruh jadwal sekaligus (satu transaksi). Dipakai builder
-    frontend: tidak ada keadaan setengah tersimpan kalau salah satu bagian ditolak."""
-
     def action():
         itinerary = _owned(db, user_id, itinerary_id, lock=True)
         if payload.start_date != itinerary.start_date and payload.start_date < local_today():

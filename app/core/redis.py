@@ -1,5 +1,3 @@
-"""Koneksi Redis (dipakai untuk cache, pembatasan login, dan pencabutan sesi)."""
-
 import logging
 
 import redis
@@ -26,17 +24,11 @@ def get_redis() -> redis.Redis:
 
 
 def set_redis_client(client: redis.Redis | None) -> None:
-    """Dipakai test untuk mengganti client dengan fakeredis."""
     global _client
     _client = client
 
 
 def redis_unavailable(exc: Exception) -> None:
-    """Dipanggil saat Redis error pada operasi keamanan (login, cek sesi).
-
-    Kalau REDIS_FAIL_OPEN=False (default), request ditolak dengan 503 supaya
-    pembatasan login / pencabutan sesi tidak bisa dilewati saat Redis mati.
-    """
     logger.error("Redis tidak tersedia: %s", exc)
     if not settings.REDIS_FAIL_OPEN:
         raise ServiceUnavailable("Layanan sementara tidak tersedia, coba lagi nanti")

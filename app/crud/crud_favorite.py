@@ -9,10 +9,6 @@ from app.models.favorite import Favorite
 
 
 def add(db: Session, user_id: uuid.UUID, destination_id: uuid.UUID) -> None:
-    """Tambah favorit. Kalau sudah ada, tidak terjadi apa-apa.
-
-    ON CONFLICT DO NOTHING: tombol yang tertekan dua kali tidak menghasilkan error duplikat.
-    """
     insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     db.execute(
         insert(Favorite)

@@ -1,5 +1,3 @@
-"""Pengaturan sistem yang dikelola Admin (SDD 6.1: data dasar "ambang keramaian")."""
-
 import uuid
 
 from sqlalchemy import select
@@ -27,7 +25,6 @@ def get_crowd_thresholds(db: Session) -> Thresholds:
 
 
 def set_crowd_thresholds(db: Session, actor_id: uuid.UUID, sedang: float, ramai: float) -> Thresholds:
-    """Simpan ambang baru lalu hitung ulang level keramaian yang masih segar hari ini."""
     try:
         before = get_crowd_thresholds(db)
         row = db.get(SystemSetting, CROWD_KEY)

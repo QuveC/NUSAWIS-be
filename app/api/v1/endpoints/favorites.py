@@ -1,5 +1,3 @@
-"""PUT, DELETE /me/favorites/:id (SDD 8.2). Khusus User."""
-
 import uuid
 
 from fastapi import APIRouter, Depends

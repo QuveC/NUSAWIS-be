@@ -1,5 +1,3 @@
-"""Fungsi bantu yang dipakai banyak file test."""
-
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -36,11 +34,6 @@ def login(client, email="tester@example.com", password=PASSWORD):
 
 
 def auth_headers(client, email="tester@example.com", role: UserRole | None = None, db=None) -> dict:
-    """Daftar + login, lalu kembalikan header Bearer berisi token sesi dari cookie.
-
-    Cookie di client dikosongkan lagi, supaya satu test bisa memakai beberapa akun
-    sekaligus (masing-masing lewat header-nya sendiri).
-    """
     register(client, email=email)
     if role is not None:
         db.execute(update(User).where(User.email == email).values(role=role))
@@ -53,7 +46,6 @@ def auth_headers(client, email="tester@example.com", role: UserRole | None = Non
 
 
 def error_of(response) -> dict:
-    """Bagian `error` dari respons error (SDD 8.1)."""
     body = response.json()
     assert set(body) == {"error"}, body
     assert set(body["error"]) == {"code", "message", "details"}, body
@@ -66,12 +58,11 @@ N_PUBLISHED = 25
 
 
 def seed_destinations(db) -> list[Destination]:
-    """25 destinasi PUBLISHED + 1 DRAFT, dengan harga, fasilitas, rating bervariasi."""
     db.add_all(
         [
             Category(id=1, name="Objek Wisata", slug="objek-wisata"),
             Category(id=2, name="Kuliner", slug="kuliner"),
-            Category(id=3, name="Akomodasi", slug="akomodasi"),  # sengaja kosong
+            Category(id=3, name="Akomodasi", slug="akomodasi"),
             District(id=1, name="Kuta"),
             District(id=2, name="Ubud"),
         ]
@@ -86,7 +77,7 @@ def seed_destinations(db) -> list[Destination]:
         description = None
         if i == 0:
             name, description = "Pantai Batu Bolong", "Pantai berpasir hitam, cocok untuk selancar"
-        price_min = None if i % 6 == 5 else (i % 5) * 10_000  # 0 = gratis, None = belum diisi
+        price_min = None if i % 6 == 5 else (i % 5) * 10_000
         destinations.append(
             Destination(
                 category_id=category_id,
@@ -96,7 +87,7 @@ def seed_destinations(db) -> list[Destination]:
                 description=description,
                 address=f"Jl. Wisata No. {i}",
                 status=DataStatus.PUBLISHED,
-                avg_rating=Decimal("3.0") + Decimal("0.5") * (i % 4),  # banyak nilai kembar
+                avg_rating=Decimal("3.0") + Decimal("0.5") * (i % 4),
                 rating_count=i % 3,
                 price_min=price_min,
                 price_max=price_min + 5_000 if price_min else price_min,
@@ -116,7 +107,6 @@ def seed_destinations(db) -> list[Destination]:
     db.flush()
     db.add_all(
         [
-            # sengaja dibalik: urutan harus mengikuti sort_order, bukan urutan simpan
             DestinationPhoto(destination_id=destinations[0].id, url=PHOTO_SECOND, caption="Pasir", sort_order=1),
             DestinationPhoto(destination_id=destinations[0].id, url=PHOTO_COVER, caption="Senja", sort_order=0),
         ]

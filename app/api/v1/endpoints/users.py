@@ -1,5 +1,3 @@
-"""Profil user (notulensi: "Profil User"; SDD modul users)."""
-
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 

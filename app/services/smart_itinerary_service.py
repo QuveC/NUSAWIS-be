@@ -1,12 +1,3 @@
-"""Itinerary cerdas: dibuat otomatis dari budget + rekomendasi + kesukaan user, lalu bisa
-diacak ulang (semua atau satu jadwal) sampai user suka. Jadwal tetap bisa ditambah manual.
-
-Skor kandidat memakai sistem rekomendasi yang sama dengan GET /recommendations (SDD 7.5-7.6):
-kualitas fuzzy, preferensi dari favorit & rating >= 4, keramaian, popularitas, dan campuran
-personal/global untuk user dengan sedikit interaksi. Penyusunan jadwal ada di
-itinerary_planner.py (fungsi murni).
-"""
-
 import uuid
 from datetime import timedelta
 
@@ -63,7 +54,7 @@ def load_plan_candidates(db: Session, user_id: uuid.UUID) -> list[PlanCandidate]
         name, category_slug, district_id, price_min, price_max, open_hours = extra
         score = final_score(c, profile, max_favorites)
         if c.id in profile.rated_ids:
-            score -= 0.1  # sudah pernah dikunjungi: tetap boleh, tapi utamakan yang baru
+            score -= 0.1
         candidates.append(
             PlanCandidate(
                 id=c.id,
@@ -125,7 +116,6 @@ def _rows(itinerary: Itinerary, stops: list[PlannedStop], start_order: int = 0) 
 
 
 def _sorted_rows(rows: list[ItineraryItem]) -> list[ItineraryItem]:
-    """Urutkan per hari lalu jam, dan nomori ulang sort_order."""
     rows = sorted(rows, key=lambda r: (r.day_no, r.start_time is None, r.start_time or 0, r.sort_order))
     for order, row in enumerate(rows):
         row.sort_order = order
@@ -176,8 +166,6 @@ def generate(db: Session, user_id: uuid.UUID, payload: ItineraryGenerate) -> Sma
 def regenerate(
     db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID, payload: ItineraryRegenerate
 ) -> SmartItineraryResult:
-    """Ganti jadwal AUTO dengan susunan baru. Jadwal manual (dan keep_item_ids) dipertahankan;
-    wisata dari susunan sebelumnya dihindari supaya hasilnya benar-benar berbeda."""
     candidates = load_plan_candidates(db, user_id)
 
     def action():
@@ -237,7 +225,6 @@ def regenerate(
 def reroll_item(
     db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID, item_id: uuid.UUID, payload: ItemReroll
 ) -> SmartItineraryResult:
-    """Ganti satu jadwal dengan wisata lain: jam mulai sama, tidak bentrok, tetap di budget."""
     candidates = load_plan_candidates(db, user_id)
 
     def action():

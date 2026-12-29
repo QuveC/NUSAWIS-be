@@ -1,5 +1,3 @@
-"""Bentuk data destinasi yang dikirim ke client."""
-
 import uuid
 from datetime import datetime
 from typing import Any
@@ -39,12 +37,6 @@ class CrowdDetail(CrowdInfo):
 
 
 def _crowd_snapshot(crowd: Any) -> Any:
-    """Ubah baris crowd_status jadi data publik.
-
-    SDD 7.3: data yang tidak diperbarui lebih dari 6 jam ditampilkan sebagai belum
-    diperbarui -> level & current_visitors dikosongkan, updated_at tetap dikirim.
-    Dict (dari cache) diteruskan apa adanya.
-    """
     if isinstance(crowd, dict):
         return crowd
     if crowd is None:

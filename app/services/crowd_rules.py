@@ -1,15 +1,3 @@
-"""Tingkat keramaian (SDD 7.3 [D-04]). Fungsi murni (ADR-05): tanpa database.
-
-    current_visitors = max(0, total IN - total OUT)      (dihitung dari log hari ini)
-    rasio = current_visitors / capacity
-    SEPI   : rasio < ambang SEDANG (default 0.40)
-    SEDANG : ambang SEDANG <= rasio <= ambang RAMAI (default 0.75)
-    RAMAI  : rasio > ambang RAMAI
-
-Ambang bisa diubah Admin (system_settings "crowd_thresholds"). Kapasitas kosong = keramaian
-tidak dihitung (level None).
-"""
-
 from dataclasses import dataclass
 
 from app.core.config import settings
@@ -28,7 +16,7 @@ class Thresholds:
 
 
 class TooManyOut(ValueError):
-    """Pengunjung keluar melebihi pengunjung yang masih di dalam (SDD 7.3: ditolak 409)."""
+    pass
 
 
 def current_visitors(total_in: int, total_out: int) -> int:
@@ -36,7 +24,6 @@ def current_visitors(total_in: int, total_out: int) -> int:
 
 
 def apply_visit(current: int, visit_type: VisitType, count: int) -> int:
-    """Jumlah pengunjung di dalam setelah satu input masuk/keluar."""
     if visit_type == VisitType.IN:
         return current + count
     if count > current:

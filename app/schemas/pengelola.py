@@ -1,5 +1,3 @@
-"""Bentuk data fitur Pengelola: input pengunjung, statistik, dashboard, update info wisata."""
-
 import re
 import uuid
 from datetime import date, datetime

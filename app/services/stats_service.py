@@ -1,13 +1,3 @@
-"""Log pencarian & kunjungan anonim (SDD 4.4 "event asinkron", 5.5 UU PDP).
-
-Request publik hanya menambah satu catatan ke antrean Redis (cepat, tidak menyentuh tabel
-log). Antrean dipindah ke database secara bertahap: saat panjangnya mencapai
-STATS_FLUSH_BATCH, dan setiap kali dashboard KPI dibuka. Kalau Redis bermasalah, catatan
-dibuang diam-diam: statistik tidak boleh membuat pencarian gagal.
-
-Yang dicatat tanpa user_id dan tanpa IP.
-"""
-
 import json
 import logging
 import uuid
@@ -57,7 +47,6 @@ def record_visit(destination_id: uuid.UUID) -> int:
 
 
 def flush(db: Session, max_batches: int = 50) -> int:
-    """Pindahkan antrean ke tabel search_logs / visit_logs. Return jumlah catatan."""
     moved = 0
     client = get_redis()
     for _ in range(max_batches):
@@ -92,14 +81,14 @@ def flush(db: Session, max_batches: int = 50) -> int:
                 elif event["kind"] == "visit":
                     visits.append({"destination_id": uuid.UUID(event["destination_id"]), **common})
             except (ValueError, KeyError, TypeError):
-                continue  # catatan rusak dilewati
+                continue
         try:
             if searches:
                 db.execute(insert(SearchLog), searches)
             if visits:
                 db.execute(insert(VisitLog), visits)
             db.commit()
-        except Exception as exc:  # mis. destinasi sudah dihapus permanen (FK)
+        except Exception as exc:
             db.rollback()
             logger.warning("Statistik gagal disimpan (%s catatan dibuang): %s", len(raw), exc)
             continue
@@ -111,6 +100,6 @@ def maybe_flush(db: Session, queue_length: int) -> None:
     if queue_length >= settings.STATS_FLUSH_BATCH:
         try:
             flush(db, max_batches=1)
-        except Exception as exc:  # jangan pernah menggagalkan request publik
+        except Exception as exc:
             db.rollback()
             logger.warning("Flush statistik gagal: %s", exc)

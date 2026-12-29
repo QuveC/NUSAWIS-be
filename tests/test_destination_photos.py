@@ -1,5 +1,3 @@
-"""Upload & kelola foto wisata (Admin, dan Pengelola untuk wisata miliknya)."""
-
 from pathlib import Path
 
 from sqlalchemy import select
@@ -26,7 +24,7 @@ def pengelola_for(client, db, destination):
 
 def test_upload_becomes_cover_and_is_served(client, db_session):
     dests = seed_destinations(db_session)
-    dest = dests[1]  # belum punya foto
+    dest = dests[1]
     headers = pengelola_for(client, db_session, dest)
     path = f"{API}/destinations/{dest.id}/photos"
 
@@ -43,36 +41,35 @@ def test_upload_becomes_cover_and_is_served(client, db_session):
     detail = client.get(f"{API}/destinations/{dest.slug}").json()
     assert [p["url"] for p in detail["photos"]] == [photo["url"]]
     cover = next(d for d in client.get(f"{API}/destinations", params={"per_page": 50}).json()["data"] if d["slug"] == dest.slug)
-    assert cover["cover_photo_url"] == photo["url"]  # cache pencarian dibuang
+    assert cover["cover_photo_url"] == photo["url"]
 
 
 def test_update_and_delete_photo(client, db_session):
     dests = seed_destinations(db_session)
-    dest = dests[0]  # sudah punya 2 foto (URL luar)
+    dest = dests[0]
     headers = pengelola_for(client, db_session, dest)
     path = f"{API}/destinations/{dest.id}/photos"
 
     photos = client.get(path, headers=headers).json()
     assert [p["url"] for p in photos][0] == PHOTO_COVER
     uploaded = client.post(path, files={"file": ("x.png", PNG, "image/png")}, headers=headers).json()
-    assert uploaded["sort_order"] == 2  # tanpa sort_order: paling belakang
+    assert uploaded["sort_order"] == 2
     moved = client.patch(f"{path}/{uploaded['id']}", json={"sort_order": 0, "caption": "  Pantai  "}, headers=headers).json()
-    assert (moved["id"], moved["sort_order"], moved["caption"]) == (uploaded["id"], 0, "Pantai")  # jadi sampul, id tetap
+    assert (moved["id"], moved["sort_order"], moved["caption"]) == (uploaded["id"], 0, "Pantai")
     detail = client.get(f"{API}/destinations/{dest.slug}").json()
     assert [p["url"] for p in detail["photos"]] == [uploaded["url"], PHOTO_COVER, PHOTO_SECOND]
     back = client.patch(f"{path}/{uploaded['id']}", json={"sort_order": 99}, headers=headers).json()
-    assert (back["id"], back["sort_order"]) == (uploaded["id"], 2)  # posisi dibatasi ke ujung
+    assert (back["id"], back["sort_order"]) == (uploaded["id"], 2)
 
     assert client.delete(f"{path}/{uploaded['id']}", headers=headers).status_code == 204
     assert not media_path(uploaded["url"]).exists()
-    # Foto dengan URL luar dihapus dari database tanpa menyentuh file apa pun
     assert client.delete(f"{path}/{photos[0]['id']}", headers=headers).status_code == 204
     assert len(client.get(path, headers=headers).json()) == 1
     assert client.delete(f"{API}/destinations/{dests[1].id}/photos/{photos[1]['id']}", headers=headers).status_code == 404
 
 
 def test_photo_id_is_stable_and_order_has_no_gap(client, db_session):
-    dest = seed_destinations(db_session)[0]  # sudah punya 2 foto
+    dest = seed_destinations(db_session)[0]
     headers = pengelola_for(client, db_session, dest)
     path = f"{API}/destinations/{dest.id}/photos"
     first, second = client.get(path, headers=headers).json()
@@ -83,7 +80,6 @@ def test_photo_id_is_stable_and_order_has_no_gap(client, db_session):
     assert [(p["id"], p["sort_order"]) for p in photos] == [(first["id"], 0), (middle["id"], 1), (second["id"], 2)]
 
     assert client.delete(f"{path}/{first['id']}", headers=headers).status_code == 204
-    # Klik hapus dua kali: yang kedua 404, bukan menghapus foto berikutnya
     assert client.delete(f"{path}/{first['id']}", headers=headers).status_code == 404
     photos = client.get(path, headers=headers).json()
     assert [(p["id"], p["sort_order"]) for p in photos] == [(middle["id"], 0), (second["id"], 1)]
@@ -97,7 +93,7 @@ def test_photo_access_and_limits(client, db_session, monkeypatch):
     user = auth_headers(client, "user@example.com")
     assert client.get(f"{API}/destinations/{dests[0].id}/photos", headers=user).status_code == 403
 
-    monkeypatch.setattr(settings, "DESTINATION_MAX_PHOTOS", 2)  # sudah ada 2 foto
+    monkeypatch.setattr(settings, "DESTINATION_MAX_PHOTOS", 2)
     full = client.post(f"{API}/destinations/{dests[0].id}/photos", files={"file": ("x.png", PNG, "image/png")}, headers=headers)
     assert full.status_code == 409
 

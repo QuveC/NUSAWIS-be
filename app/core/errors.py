@@ -1,19 +1,3 @@
-"""Format error seragam (SDD 8.1 & 6.3).
-
-Semua error API dibalas dengan bentuk yang sama:
-
-    {
-      "error": {
-        "code": "VALIDATION_FAILED",
-        "message": "Data tidak valid",
-        "details": { "score": "Input should be less than or equal to 5" }
-      }
-    }
-
-Di kode, cukup `raise NotFound("Destinasi tidak ditemukan")` dan sejenisnya.
-Handler di bawah (didaftarkan di app/main.py) yang mengubahnya jadi JSON.
-"""
-
 import logging
 
 from fastapi import FastAPI, Request
@@ -23,7 +7,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
 
-# Kode error per status HTTP, dipakai juga untuk error bawaan FastAPI (404 route, 405, ...).
 CODE_BY_STATUS = {
     400: "BAD_REQUEST",
     401: "UNAUTHORIZED",
@@ -39,8 +22,6 @@ CODE_BY_STATUS = {
 
 
 class ApiError(Exception):
-    """Error yang sengaja dikirim ke client. Turunannya ada di bawah."""
-
     status_code = 400
 
     def __init__(
@@ -81,8 +62,6 @@ class Conflict(ApiError):
 
 
 class ValidationFailed(ApiError):
-    """422 dengan pesan per field, mis. ValidationFailed({"category_id": "Kategori tidak ditemukan"})."""
-
     status_code = 422
 
     def __init__(self, details: dict[str, str], message: str = "Data tidak valid"):
@@ -110,13 +89,11 @@ def error_response(status_code: int, message: str, details: dict | None = None, 
 
 
 def _field_name(location: tuple) -> str:
-    """('body', 'score') -> 'score';  ('query', 'page') -> 'page'."""
     parts = [str(part) for part in location if part not in ("body", "query", "path", "cookie")]
     return ".".join(parts) or "request"
 
 
 def _clean_message(message: str) -> str:
-    # Pesan dari validator buatan sendiri diawali "Value error, " oleh Pydantic.
     return message.removeprefix("Value error, ")
 
 
@@ -132,7 +109,6 @@ async def _handle_validation_error(_: Request, exc: RequestValidationError):
 
 
 async def _handle_http_error(_: Request, exc: StarletteHTTPException):
-    # Error bawaan framework, mis. URL tidak ada (404) atau method salah (405).
     messages = {404: "Halaman tidak ditemukan", 405: "Method tidak diizinkan"}
     message = messages.get(exc.status_code, str(exc.detail))
     return error_response(exc.status_code, message, headers=getattr(exc, "headers", None))

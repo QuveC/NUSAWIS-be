@@ -1,5 +1,3 @@
-"""Verifikasi pengajuan usaha oleh Pengelola / Admin (SDD 8.2: GET /businesses, PATCH /businesses/:id/review)."""
-
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -28,7 +26,7 @@ def submit(client, email, name="Warung Sate Pak Made", created_offset=0, db=None
 
 @pytest.fixture()
 def reviewer(client, db_session):
-    seed_destinations(db_session)  # sekaligus membuat kategori
+    seed_destinations(db_session)
     return auth_headers(client, "pengelola@example.com", role=UserRole.PENGELOLA, db=db_session)
 
 
@@ -44,7 +42,6 @@ def test_only_pengelola_and_admin(client, db_session, reviewer):
     assert review(client, owner, business_id, status="APPROVED").status_code == 403
     admin = auth_headers(client, "admin@example.com", role=UserRole.ADMIN, db=db_session)
     assert client.get(URL, headers=admin).status_code == 200
-    # /businesses/me tetap milik User
     assert client.get(f"{URL}/me", headers=owner).status_code == 200
 
 
@@ -55,13 +52,13 @@ def test_list_with_status_filter_and_queue_order(client, db_session, reviewer):
     review(client, reviewer, done, status="REJECTED", reject_reason="Kontak tidak aktif")
 
     pending = client.get(URL, params={"status": "PENDING"}, headers=reviewer).json()
-    assert [b["id"] for b in pending["data"]] == [old, new]  # terlama dulu
+    assert [b["id"] for b in pending["data"]] == [old, new]
     assert pending["meta"]["total"] == 2
     first = pending["data"][0]
     assert first["owner"]["email"] == "a@example.com" and first["reviewer"] is None
 
     everything = client.get(URL, headers=reviewer).json()
-    assert [b["id"] for b in everything["data"]] == [done, new, old]  # terbaru dulu
+    assert [b["id"] for b in everything["data"]] == [done, new, old]
     assert client.get(URL, params={"status": "LAINNYA"}, headers=reviewer).status_code == 422
 
 
@@ -77,7 +74,6 @@ def test_approve(client, db_session, reviewer):
     mine = client.get(f"{URL}/me", headers=owner).json()
     assert mine["status"] == "APPROVED"
 
-    # Keputusan final
     again = review(client, reviewer, business_id, status="REJECTED", reject_reason="Berubah pikiran")
     assert again.status_code == 409
     assert "sudah diputuskan (APPROVED)" in error_of(again)["message"]
@@ -93,7 +89,7 @@ def test_reject_needs_reason_and_owner_can_apply_again(client, db_session, revie
     assert response.json()["reject_reason"] == "Alamat belum diisi"
 
     response = client.post(URL, json={"name": "Usaha Kedua", "category_id": 1}, headers=owner)
-    assert response.status_code == 201  # REJECTED tidak menghalangi pengajuan baru
+    assert response.status_code == 201
 
 
 @pytest.mark.parametrize(

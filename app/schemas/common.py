@@ -1,5 +1,3 @@
-"""Bentuk respons yang dipakai bersama (SDD 8.1)."""
-
 from typing import Generic, TypeVar
 
 from pydantic import BaseModel, Field

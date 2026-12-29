@@ -1,9 +1,3 @@
-"""Itinerary perjalanan milik user (SDD 5.2, 5.6, 7.7).
-
-Struktur tabel ada di sql/006_itineraries.sql + sql/010_itinerary_cerdas.sql. Kalau tabel di database berbeda,
-samakan model ini dengan database (bukan sebaliknya tanpa script perubahan).
-"""
-
 import uuid
 from datetime import date, datetime, time, timezone
 
@@ -59,13 +53,10 @@ class Itinerary(Base):
     num_people: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, default=1, server_default="1"
     )
-    # Rupiah. budget_limit kosong = tanpa batas (status budget tidak dihitung).
     budget_limit: Mapped[int | None] = mapped_column(BigInteger)
-    # = jumlah est_cost semua item x num_people. Dihitung ulang setiap item / num_people berubah.
     estimated_budget: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )
-    # Preferensi itinerary otomatis (pace, category_ids, district_ids), dipakai saat acak ulang.
     preferences: Mapped[dict | None] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
@@ -91,13 +82,10 @@ class Itinerary(Base):
 
 
 class ItineraryItem(Base):
-    """Satu jadwal kunjungan: wisata, hari ke-, jam, dan perkiraan biaya per orang."""
-
     __tablename__ = "itinerary_items"
     __table_args__ = (
         CheckConstraint("day_no >= 1", name="ck_itinerary_items_day_no"),
         CheckConstraint("est_cost >= 0", name="ck_itinerary_items_est_cost"),
-        # Jam boleh kosong, tapi kalau diisi harus keduanya dan mulai < selesai.
         CheckConstraint(
             "(start_time IS NULL AND end_time IS NULL) OR "
             "(start_time IS NOT NULL AND end_time IS NOT NULL AND start_time < end_time)",
@@ -108,7 +96,6 @@ class ItineraryItem(Base):
         CheckConstraint("source IN ('AUTO', 'MANUAL')", name="ck_itinerary_items_source"),
     )
 
-    # UUID, sama dengan tabel di database tim (bukan BIGSERIAL).
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid, primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
     )
@@ -124,9 +111,8 @@ class ItineraryItem(Base):
     est_cost: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     sort_order: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0, server_default="0")
     note: Mapped[str | None] = mapped_column(String(300))
-    # AUTO = dipilih sistem (boleh diacak ulang), MANUAL = ditambahkan user.
     source: Mapped[str] = mapped_column(String(10), nullable=False, default="MANUAL", server_default="MANUAL")
-    reason: Mapped[str | None] = mapped_column(String(200))  # alasan dipilih (item AUTO)
+    reason: Mapped[str | None] = mapped_column(String(200))
 
     itinerary: Mapped[Itinerary] = relationship(back_populates="items")
     destination: Mapped[Destination] = relationship(lazy="joined", viewonly=True)

@@ -1,10 +1,3 @@
-"""Pembatasan percobaan login (SDD 9.2: "percobaan login dibatasi").
-
-Dua lapis:
-1. Per IP   : maksimal LOGIN_RATE_LIMIT request login per LOGIN_RATE_WINDOW_SECONDS.
-2. Per akun : gagal LOGIN_MAX_FAILED_ATTEMPTS kali -> akun dikunci LOGIN_LOCKOUT_SECONDS.
-"""
-
 import hashlib
 import math
 import time
@@ -33,10 +26,9 @@ def get_client_ip(request: Request) -> str:
 
 
 def _hit(key: str, limit: int, window_seconds: int) -> tuple[bool, int]:
-    """Catat satu percobaan. Return (masih_boleh, detik_sampai_boleh_lagi)."""
     now = time.time()
     pipe = get_redis().pipeline(transaction=True)
-    pipe.zremrangebyscore(key, 0, now - window_seconds)  # buang percobaan yang sudah lewat
+    pipe.zremrangebyscore(key, 0, now - window_seconds)
     pipe.zadd(key, {f"{now}:{uuid.uuid4().hex}": now})
     pipe.zcard(key)
     pipe.zrange(key, 0, 0, withscores=True)
@@ -50,7 +42,6 @@ def _hit(key: str, limit: int, window_seconds: int) -> tuple[bool, int]:
 
 
 def limit_login_attempts(request: Request) -> None:
-    """Dependency FastAPI untuk endpoint login."""
     key = f"rl:login:{get_client_ip(request)}"
     try:
         allowed, retry_after = _hit(key, settings.LOGIN_RATE_LIMIT, settings.LOGIN_RATE_WINDOW_SECONDS)
@@ -67,7 +58,6 @@ def limit_login_attempts(request: Request) -> None:
 
 
 def _lockout_key(email: str) -> str:
-    # Email di-hash supaya tidak tersimpan apa adanya di Redis.
     digest = hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()
     return f"login_fail:{digest}"
 

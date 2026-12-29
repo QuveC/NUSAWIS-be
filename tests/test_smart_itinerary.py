@@ -1,5 +1,3 @@
-"""Itinerary cerdas: dibuat otomatis dari budget + rekomendasi, acak ulang, ganti satu jadwal."""
-
 import random
 import time as timer
 import uuid
@@ -60,7 +58,7 @@ def minutes(t: time) -> int:
 def test_budget_is_never_exceeded(seed):
     result = plan_itinerary(pool(seed=seed), request(days=3, pace=4, budget=60_000, seed=seed))
     assert sum(s.cost for s in result.stops) <= 60_000
-    assert len({s.destination_id for s in result.stops}) == len(result.stops)  # tanpa duplikat
+    assert len({s.destination_id for s in result.stops}) == len(result.stops)
 
 
 def test_zero_budget_uses_only_free_places_and_explains():
@@ -78,9 +76,9 @@ def test_pace_lunch_and_schedule_shape():
         day = sorted((s for s in result.stops if s.day_no == day_no), key=lambda s: s.start)
         assert minutes(day[0].start) == 8 * 60
         for a, b in zip(day, day[1:]):
-            assert minutes(a.end) + 30 <= minutes(b.start)  # jeda perjalanan, tidak bentrok
+            assert minutes(a.end) + 30 <= minutes(b.start)
         foods = [s for s in day if by_id[s.destination_id].category_slug == "kuliner"]
-        assert len(foods) == 1 and 11 * 60 <= minutes(foods[0].start) <= 14 * 60  # makan siang
+        assert len(foods) == 1 and 11 * 60 <= minutes(foods[0].start) <= 14 * 60
         assert foods[0].reason.startswith("Makan siang")
     assert plan_itinerary(pool(), request(days=1, pace=2, seed=3)).stops.__len__() == 2
 
@@ -88,7 +86,7 @@ def test_pace_lunch_and_schedule_shape():
 def test_not_visitable_categories_skipped_unless_chosen():
     candidates = [cand(i, category=3, score=0.99) for i in range(5)] + [cand(10 + i, score=0.1) for i in range(5)]
     picked = plan_itinerary(candidates, request(days=1, pace=2, seed=1)).stops
-    assert all(s.destination_id.startswith("d01") for s in picked)  # akomodasi tidak dipakai
+    assert all(s.destination_id.startswith("d01") for s in picked)
     chosen = plan_itinerary(candidates, request(days=1, pace=2, seed=1, preferred_categories=frozenset({3}))).stops
     assert all(s.destination_id.startswith("d00") for s in chosen)
 
@@ -108,7 +106,7 @@ def test_preferred_category_wins_over_slightly_better_score():
 def test_opening_hours_are_respected():
     candidates = [
         cand(1, score=0.9, hours={"setiap_hari": "10:00-15:00"}),
-        cand(2, score=0.8, hours={"setiap_hari": "08:00-17:00", "senin": "tutup"}),  # MONDAY tutup
+        cand(2, score=0.8, hours={"setiap_hari": "08:00-17:00", "senin": "tutup"}),
         cand(3, score=0.1),
     ]
     stops = plan_itinerary(candidates, request(days=1, pace=2, seed=1)).stops
@@ -121,7 +119,7 @@ def test_same_seed_same_plan_and_rerolls_differ():
     first = plan_itinerary(pool(60), request(days=2, pace=3, seed=11)).stops
     assert first == plan_itinerary(pool(60), request(days=2, pace=3, seed=11)).stops
     others = {tuple(s.destination_id for s in plan_itinerary(pool(60), request(days=2, pace=3, seed=s)).stops) for s in range(8)}
-    assert len(others) > 1  # acak ulang memberi variasi
+    assert len(others) > 1
 
 
 def test_avoid_previous_results_when_possible():
@@ -140,19 +138,17 @@ def test_fixed_stops_count_and_do_not_overlap():
 
 
 def test_fills_the_day_around_a_kept_afternoon_stop():
-    # Regresi (ditemukan saat uji di browser): stop manual 15:00-16:00 membuat jadwal baru baru
-    # dimulai 16:30 dan "makan siang" jatuh sore hari. Sekarang pagi diisi dulu.
     fixed = [PlannedStop("d000", 1, time(15, 0), time(16, 0), 0)]
     stops = plan_itinerary(pool(), request(days=1, pace=3, seed=7, fixed=fixed)).stops
     assert len(stops) == 2 and min(minutes(s.start) for s in stops) == 8 * 60
-    for s in stops:  # tidak bentrok dengan stop manual (termasuk jeda 30 menit)
+    for s in stops:
         assert minutes(s.end) + 30 <= 15 * 60 or minutes(s.start) >= 16 * 60 + 30
     lunch = [s for s in stops if s.reason.startswith("Makan siang")]
     assert all(11 * 60 <= minutes(s.start) <= 14 * 60 for s in lunch)
 
 
 def test_no_late_lunch():
-    fixed = [PlannedStop("d000", 1, time(8, 0), time(15, 0), 0)]  # pagi-siang sudah penuh
+    fixed = [PlannedStop("d000", 1, time(8, 0), time(15, 0), 0)]
     stops = plan_itinerary(pool(), request(days=1, pace=3, seed=1, fixed=fixed)).stops
     assert stops and not any(s.reason.startswith("Makan siang") for s in stops)
 
@@ -213,9 +209,8 @@ def test_generate_itinerary(client, db_session, user):
     assert body["estimated_budget"] <= 100_000 and body["budget_status"] == "OK"
     assert body["estimated_budget"] == 2 * sum(i["est_cost"] for i in body["items"])
     slugs = [i["destination"]["slug"] for i in body["items"]]
-    assert "pantai-rahasia" not in slugs and len(set(slugs)) == 6  # hanya PUBLISHED, tanpa duplikat
+    assert "pantai-rahasia" not in slugs and len(set(slugs)) == 6
     assert [i["day_no"] for i in body["items"]] == sorted(i["day_no"] for i in body["items"])
-    # Tersimpan seperti itinerary biasa
     assert client.get(f"{URL}/{body['id']}", headers=user).json()["items"] == body["items"]
 
 
@@ -272,9 +267,9 @@ def test_regenerate_keeps_manual_and_changes_auto(client, db_session, user):
 
     again = client.post(f"{URL}/{iid}/regenerate", json={"seed": 2}, headers=user).json()
     sources = {i["destination"]["slug"]: i["source"] for i in again["items"]}
-    assert sources["wisata-24"] == "MANUAL"  # manual dipertahankan
+    assert sources["wisata-24"] == "MANUAL"
     new_auto = {i["destination"]["id"] for i in again["items"] if i["source"] == "AUTO"}
-    assert new_auto and not new_auto & auto_ids  # susunan AUTO benar-benar baru
+    assert new_auto and not new_auto & auto_ids
 
     changed = client.post(f"{URL}/{iid}/regenerate", json={"category_ids": [2], "seed": 3}, headers=user).json()
     assert changed["preferences"]["category_ids"] == [2]
@@ -300,7 +295,7 @@ def test_reroll_single_item(client, db_session, user):
     assert after["start_time"] == target["start_time"] and after["source"] == "AUTO"
     others = [i["destination"]["id"] for i in result.json()["items"] if i["id"] != target["id"]]
     assert after["destination"]["id"] not in others
-    assert client.post(f"{URL}/{body['id']}/items/{target['id']}/reroll", headers=user).status_code == 200  # tanpa body
+    assert client.post(f"{URL}/{body['id']}/items/{target['id']}/reroll", headers=user).status_code == 200
 
     assert client.post(f"{URL}/{body['id']}/items/{uuid.uuid4()}/reroll", headers=user).status_code == 404
     other = auth_headers(client, "other@example.com")
@@ -335,7 +330,6 @@ def test_put_saves_header_and_items_atomically(client, db_session, user):
     assert (out["title"], out["num_days"], out["num_people"], out["estimated_budget"]) == ("Trip Bali", 1, 3, 60_000)
     assert out["items"][0]["source"] == "AUTO" and out["items"][0]["reason"] == first["reason"]
 
-    # Satu item salah -> judul juga tidak berubah
     broken = save | {"title": "Tidak tersimpan", "items": save["items"] + [{"destination_id": str(uuid.uuid4()), "day_no": 1}]}
     assert client.put(f"{URL}/{iid}", json=broken, headers=user).status_code == 422
     assert client.get(f"{URL}/{iid}", headers=user).json()["title"] == "Trip Bali"
@@ -344,6 +338,5 @@ def test_put_saves_header_and_items_atomically(client, db_session, user):
 
 
 def test_category_slug_contract(db_session):
-    # Penyusun mengenali kuliner & kategori bukan-kunjungan dari slug kategori.
     seed_destinations(db_session)
     assert {c.slug for c in db_session.scalars(select(Category))} >= {"kuliner", "akomodasi"}

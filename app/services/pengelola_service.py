@@ -1,11 +1,3 @@
-"""Fitur Pengelola (SDD 2, 6.1, 7.3, 8.2): input pengunjung, keramaian, statistik,
-dashboard, dan update info wisata.
-
-Otorisasi dua lapis (SDD 9.2): role dicek di endpoint (Pengelola / Admin), kepemilikan dicek
-di sini. Pengelola hanya bisa ke wisata yang ditugaskan kepadanya (tabel destination_managers);
-Admin ke semua wisata. Wisata yang bukan miliknya dijawab 404 supaya keberadaannya tidak bocor.
-"""
-
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -58,7 +50,6 @@ DESTINATION_NOT_FOUND = "Destinasi tidak ditemukan"
 
 
 def manager_scope(user: UserOut) -> uuid.UUID | None:
-    """None = Admin (semua wisata); selain itu id Pengelola."""
     return None if user.role == UserRole.ADMIN else user.id
 
 
@@ -72,7 +63,6 @@ def ensure_can_manage(db: Session, user: UserOut, destination_id: uuid.UUID) -> 
 
 
 def _invalidate_public_caches() -> None:
-    # SDD 4.4: data wisata / keramaian berubah -> cache pencarian & rekomendasi dibuang.
     invalidate_namespace(SEARCH_CACHE_NAMESPACE)
     invalidate_namespace(RECO_CACHE_NAMESPACE)
 
@@ -113,7 +103,6 @@ def _run(db: Session, action):
 def record_visit(
     db: Session, user: UserOut, destination_id: uuid.UUID, payload: VisitorLogIn
 ) -> VisitorLogResult:
-    """Simpan log, hitung ulang jumlah di dalam & level, update crowd_status. Satu transaksi."""
     ensure_can_manage(db, user, destination_id)
     now = utc_now()
     since = _today_start()
@@ -178,7 +167,6 @@ def list_visitor_logs(
 def visitor_stats(
     db: Session, user: UserOut, destination_id: uuid.UUID, start: date | None, end: date | None
 ) -> VisitorStats:
-    """Jumlah pengunjung masuk/keluar per hari (waktu lokal)."""
     ensure_can_manage(db, user, destination_id)
     end = end or local_today()
     start = start or end - timedelta(days=6)
@@ -242,7 +230,6 @@ def list_managed(
     q: str | None = None,
     include_deleted: bool = False,
 ) -> dict:
-    """Wisata yang dikelola (Admin: semua). Default tanpa wisata yang sudah dihapus."""
     scope = manager_scope(user)
     conditions = []
     if not include_deleted:
@@ -304,7 +291,6 @@ DESTINATION_FIELDS = (
 def update_destination(
     db: Session, user: UserOut, destination_id: uuid.UUID, payload: DestinationUpdate
 ) -> ManagedDestinationDetail:
-    """Pengelola: info operasional wisata miliknya. Admin: semua field (SDD D-02)."""
     ensure_can_manage(db, user, destination_id)
     changes = payload.model_dump(exclude_unset=True)
     if user.role != UserRole.ADMIN:
@@ -345,7 +331,6 @@ def update_destination(
         )
 
         if "capacity" in changes:
-            # Level keramaian hari ini dihitung ulang dengan kapasitas baru.
             since = _today_start()
             last_at = crud_operations.last_log_at(db, destination_id, since)
             if last_at is not None:

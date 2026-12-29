@@ -1,11 +1,3 @@
-"""Rekomendasi wisata (SDD 7.5, 7.6, 8.2: GET /recommendations).
-
-- Tamu, Pengelola, Admin, atau User tanpa interaksi: rekomendasi global.
-- User dengan favorit / rating: campuran personal & global, a = min(1, n/5).
-- Hasil di-cache di Redis 10 menit: per user, atau satu cache global. Cache user dihapus
-  saat rating atau favoritnya berubah (lihat rating_service & favorite_service).
-"""
-
 import uuid
 
 from sqlalchemy.orm import Session
@@ -38,7 +30,6 @@ def _profile(db: Session, user_id: uuid.UUID) -> dict:
 
 
 def _build(db: Session, user_id: uuid.UUID | None) -> dict:
-    """Hitung rekomendasi (maks. RECO_MAX_LIMIT) dalam bentuk siap-JSON."""
     profile = None
     interactions = 0
     if user_id is not None:
@@ -52,7 +43,7 @@ def _build(db: Session, user_id: uuid.UUID | None) -> dict:
     data = []
     for r in ranked:
         destination = destinations.get(uuid.UUID(r.candidate.id))
-        if destination is None:  # ditarik di antara dua query
+        if destination is None:
             continue
         item = DestinationListItem.model_validate(destination).model_dump(mode="json")
         item["score"] = round(r.score, 4)
@@ -72,7 +63,7 @@ def _build(db: Session, user_id: uuid.UUID | None) -> dict:
 
 
 def get_recommendations(db: Session, user: UserOut | None, limit: int) -> dict:
-    personal = user is not None and user.role == UserRole.USER  # SDD 9.1
+    personal = user is not None and user.role == UserRole.USER
     if personal:
         key, user_id = reco_user_cache_key(user.id), user.id
     else:

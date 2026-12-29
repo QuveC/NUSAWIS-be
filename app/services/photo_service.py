@@ -1,9 +1,3 @@
-"""Foto wisata (Admin & Pengelola miliknya) dan foto usaha (Pelaku Usaha). SDD 6.3.
-
-File disimpan dulu, baru baris database. Kalau simpan ke database gagal, file dihapus lagi;
-kalau foto dihapus, file ikut dihapus setelah commit berhasil.
-"""
-
 import uuid
 
 from fastapi import UploadFile
@@ -28,7 +22,7 @@ PHOTO_NOT_FOUND = "Foto tidak ditemukan"
 
 
 def _invalidate_public_caches() -> None:
-    invalidate_namespace(SEARCH_CACHE_NAMESPACE)  # foto sampul tampil di daftar wisata
+    invalidate_namespace(SEARCH_CACHE_NAMESPACE)
     invalidate_namespace(RECO_CACHE_NAMESPACE)
 
 
@@ -56,13 +50,9 @@ def _clean_caption(caption: str | None) -> str | None:
 
 
 # ---------------- Foto wisata ----------------
-#
-# Satu foto = satu baris destination_photos (sql/001). `id` foto = id baris, jadi tidak berubah
-# walau foto lain dihapus atau dipindah. `sort_order` = posisi tampil (0, 1, 2, ...), 0 = sampul.
 
 
 def _photo_rows(db: Session, destination_id: uuid.UUID) -> list[DestinationPhoto]:
-    """Foto satu destinasi sesuai urutan tampil."""
     return list(
         db.scalars(
             select(DestinationPhoto)
@@ -73,15 +63,12 @@ def _photo_rows(db: Session, destination_id: uuid.UUID) -> list[DestinationPhoto
 
 
 def _locked_photo_rows(db: Session, user: UserOut, destination_id: uuid.UUID) -> list[DestinationPhoto]:
-    """Untuk perubahan: baris destinasi dikunci supaya batas jumlah & urutan tidak kacau
-    kalau dua orang mengubah foto wisata yang sama bersamaan."""
     ensure_can_manage(db, user, destination_id)
     crud_operations.lock_destination(db, destination_id)
     return _photo_rows(db, destination_id)
 
 
 def _renumber(rows: list[DestinationPhoto]) -> None:
-    """Rapikan sort_order jadi 0, 1, 2, ... sesuai urutan di list."""
     for position, row in enumerate(rows):
         row.sort_order = position
 
@@ -110,7 +97,6 @@ def add_destination_photo(
     caption: str | None,
     sort_order: int | None,
 ) -> PhotoAdminOut:
-    """Tambah foto. sort_order kosong = paling belakang; 0 = jadi sampul."""
     rows = _locked_photo_rows(db, user, destination_id)
     if len(rows) >= settings.DESTINATION_MAX_PHOTOS:
         raise Conflict(f"Maksimal {settings.DESTINATION_MAX_PHOTOS} foto per wisata")
@@ -119,7 +105,7 @@ def add_destination_photo(
     def build_row(url: str) -> DestinationPhoto:
         row = DestinationPhoto(destination_id=destination_id, url=url, caption=_clean_caption(caption))
         rows.insert(position, row)
-        _renumber(rows)  # ikut di transaksi yang sama dengan simpan foto baru
+        _renumber(rows)
         return row
 
     row = _store(
@@ -138,7 +124,6 @@ def add_destination_photo(
 def update_destination_photo(
     db: Session, user: UserOut, destination_id: uuid.UUID, photo_id: int, payload: PhotoUpdate
 ) -> PhotoAdminOut:
-    """Ubah keterangan, dan/atau pindahkan foto ke posisi `sort_order` (0 = sampul)."""
     rows = _locked_photo_rows(db, user, destination_id)
     index = _photo_index(rows, photo_id)
     row = rows.pop(index)
@@ -165,7 +150,7 @@ def delete_destination_photo(db: Session, user: UserOut, destination_id: uuid.UU
     db.delete(row)
     _renumber(rows)
     db.commit()
-    get_storage().delete(url)  # URL luar (mis. hasil scraping) diabaikan storage
+    get_storage().delete(url)
     _invalidate_public_caches()
 
 
@@ -202,7 +187,5 @@ def delete_business_photo(db: Session, user: UserOut, business_id: uuid.UUID, ph
 
 
 def save_upload(upload: UploadFile, folder: str) -> str:
-    """Validasi & simpan satu gambar (mis. foto produk). Return URL-nya.
-    Pemanggil wajib `get_storage().delete(url)` kalau simpan ke database gagal."""
     data, ext = read_image(upload)
     return get_storage().save(data, ext, folder)

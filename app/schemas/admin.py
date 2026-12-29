@@ -1,5 +1,3 @@
-"""Bentuk data fitur Admin (SDD 2, 6.1, 8.2): data dasar, destinasi, akun, penugasan, audit."""
-
 import re
 import uuid
 from datetime import datetime

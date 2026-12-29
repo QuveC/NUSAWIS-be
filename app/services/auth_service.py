@@ -1,5 +1,3 @@
-"""Register, login, logout, profil, dan ganti password."""
-
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,22 +18,17 @@ def register(db: Session, payload: RegisterRequest) -> User:
         raise Conflict(EMAIL_TAKEN)
     try:
         return crud_user.create(db, payload)
-    except IntegrityError:  # daftar bersamaan dengan email yang sama
+    except IntegrityError:
         db.rollback()
         raise Conflict(EMAIL_TAKEN)
 
 
 def login(db: Session, email: str, password: str) -> tuple[User, str, dict]:
-    """Cek email & password. Return (user, token sesi, isi token).
-
-    Pesan error sengaja sama untuk email tidak terdaftar dan password salah,
-    supaya orang tidak bisa menebak email mana yang terdaftar.
-    """
-    ensure_not_locked(email)  # akun dikunci sementara setelah 5x gagal
+    ensure_not_locked(email)
 
     user = crud_user.get_by_email(db, email)
     if user is None:
-        fake_verify_password()  # samakan waktu respons dengan email terdaftar
+        fake_verify_password()
         record_failed_login(email)
         raise Unauthorized(WRONG_CREDENTIALS)
     if not verify_password(password, user.password_hash):
@@ -61,7 +54,6 @@ def update_profile(db: Session, user_id, payload: UserUpdate) -> User:
 
 
 def change_password(db: Session, user_id, payload: ChangePasswordRequest) -> None:
-    """Ganti password lalu keluarkan user dari semua perangkat (harus login ulang)."""
     user = crud_user.get(db, user_id)
     if user is None:
         raise Unauthorized("Sesi tidak valid")

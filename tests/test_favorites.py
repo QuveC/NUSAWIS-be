@@ -1,5 +1,3 @@
-"""PUT, DELETE /me/favorites/:id."""
-
 import uuid
 
 from sqlalchemy import func, select
@@ -29,13 +27,13 @@ def test_add_and_remove_are_idempotent(client, db_session):
     dest = seed_destinations(db_session)[0]
     headers = auth_headers(client)
 
-    for _ in range(2):  # PUT kedua tidak membuat duplikat
+    for _ in range(2):
         r = client.put(f"{URL}/{dest.id}", headers=headers)
         assert r.status_code == 200
         assert r.json() == {"destination_id": str(dest.id), "is_favorite": True}
     assert favorite_rows(db_session) == 1
 
-    for _ in range(2):  # DELETE kedua tetap sukses
+    for _ in range(2):
         r = client.delete(f"{URL}/{dest.id}", headers=headers)
         assert r.status_code == 200 and r.json()["is_favorite"] is False
     assert favorite_rows(db_session) == 0
@@ -46,7 +44,7 @@ def test_favorites_are_per_user(client, db_session):
     budi = auth_headers(client, "budi@example.com")
     sari = auth_headers(client, "sari@example.com")
     client.put(f"{URL}/{dest.id}", headers=budi)
-    client.delete(f"{URL}/{dest.id}", headers=sari)  # tidak menghapus favorit Budi
+    client.delete(f"{URL}/{dest.id}", headers=sari)
     assert favorite_rows(db_session) == 1
 
 

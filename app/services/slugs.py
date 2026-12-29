@@ -1,5 +1,3 @@
-"""Pembuatan slug URL: 'Pantai Pasir Putih!' -> 'pantai-pasir-putih'."""
-
 import re
 import unicodedata
 
@@ -14,7 +12,6 @@ def slugify(text: str, fallback: str = "item") -> str:
 
 
 def unique_slug(db: Session, column, base: str, max_length: int) -> str:
-    """`base`, atau `base-2`, `base-3`, ... yang belum dipakai di `column`."""
     base = base[:max_length].strip("-") or "item"
     taken = set(db.scalars(select(column).where(column.like(f"{base}%"))))
     if base not in taken:

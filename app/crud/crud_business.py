@@ -11,16 +11,10 @@ from app.schemas.business import BusinessCreate
 
 
 def lock_owner(db: Session, owner_id: uuid.UUID) -> None:
-    """Kunci baris user (SELECT ... FOR UPDATE) sampai transaksi selesai.
-
-    Pengajuan dari user yang sama jadi diproses bergantian: request kedua menunggu
-    yang pertama selesai, lalu melihat usaha yang baru dibuat.
-    """
     db.scalar(select(User.id).where(User.id == owner_id).with_for_update())
 
 
 def has_active(db: Session, owner_id: uuid.UUID) -> bool:
-    """Punya usaha PENDING atau APPROVED?"""
     stmt = select(Business.id).where(Business.owner_id == owner_id, Business.status.in_(ACTIVE_STATUSES))
     return db.scalar(stmt.limit(1)) is not None
 
@@ -30,7 +24,6 @@ def category_exists(db: Session, category_id: int) -> bool:
 
 
 def create(db: Session, owner_id: uuid.UUID, payload: BusinessCreate) -> Business:
-    """Pengajuan baru berstatus PENDING. Tidak commit (dipanggil di dalam transaksi)."""
     business = Business(owner_id=owner_id, **payload.model_dump())
     db.add(business)
     db.flush()
@@ -38,7 +31,6 @@ def create(db: Session, owner_id: uuid.UUID, payload: BusinessCreate) -> Busines
 
 
 def get_latest_by_owner(db: Session, owner_id: uuid.UUID) -> Business | None:
-    """Pengajuan terbaru milik user (usaha aktif, atau yang terakhir ditolak)."""
     stmt = (
         select(Business)
         .where(Business.owner_id == owner_id)
@@ -62,7 +54,6 @@ def count_for_review(db: Session, status: BusinessStatus | None) -> int:
 def list_for_review(
     db: Session, status: BusinessStatus | None, *, page: int, per_page: int
 ) -> list[Business]:
-    """PENDING: terlama dulu (antrian verifikasi). Lainnya: terbaru dulu."""
     order = (
         [Business.created_at.asc(), Business.id.asc()]
         if status == BusinessStatus.PENDING
@@ -90,7 +81,6 @@ def get_for_review(db: Session, business_id: uuid.UUID) -> Business | None:
 
 
 def lock_status(db: Session, business_id: uuid.UUID) -> BusinessStatus | None:
-    """Kunci pengajuan (FOR UPDATE) supaya dua Pengelola tidak memutuskan bersamaan."""
     return db.scalar(select(Business.status).where(Business.id == business_id).with_for_update())
 
 
@@ -125,6 +115,5 @@ def set_decision(
 
 
 def get_approved_by_owner(db: Session, owner_id: uuid.UUID) -> Business | None:
-    """Usaha APPROVED milik user (paling banyak satu, lihat ux_businesses_owner_active)."""
     stmt = select(Business).where(Business.owner_id == owner_id, Business.status == BusinessStatus.APPROVED)
     return db.scalars(stmt.limit(1)).first()

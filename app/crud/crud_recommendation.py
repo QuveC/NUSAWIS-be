@@ -1,5 +1,3 @@
-"""Data mentah untuk rekomendasi (SDD 7.5). Perhitungan skor ada di services/recommendation.py."""
-
 import uuid
 
 from sqlalchemy import func, select
@@ -20,7 +18,6 @@ from app.services.recommendation import (
 
 
 def load_candidates(db: Session) -> list[Candidate]:
-    """Semua destinasi PUBLISHED + jumlah favorit + keramaian (yang masih segar, SDD 7.3)."""
     favorite_counts = (
         select(Favorite.destination_id, func.count().label("n"))
         .group_by(Favorite.destination_id)
@@ -60,7 +57,6 @@ def load_candidates(db: Session) -> list[Candidate]:
 
 
 def load_interactions(db: Session, user_id: uuid.UUID) -> tuple[list[Interaction], int, set[str]]:
-    """(interaksi untuk profil, jumlah interaksi n, id wisata yang sudah dirating)."""
     favorites = db.execute(
         select(Destination.category_id, Destination.facilities)
         .join(Favorite, Favorite.destination_id == Destination.id)
@@ -84,7 +80,6 @@ def load_interactions(db: Session, user_id: uuid.UUID) -> tuple[list[Interaction
 
 
 def load_profile_destinations(db: Session, user_id: uuid.UUID) -> tuple[list[Destination], list[tuple[Destination, int]]]:
-    """(wisata favorit, [(wisata, bintang)]) milik user, urut nama."""
     columns = load_only(Destination.id, Destination.name, Destination.slug)
     favorites = db.scalars(
         select(Destination)
@@ -104,7 +99,6 @@ def load_profile_destinations(db: Session, user_id: uuid.UUID) -> tuple[list[Des
 
 
 def load_list_items(db: Session, destination_ids: list[uuid.UUID]) -> dict[uuid.UUID, Destination]:
-    """Data kartu wisata (sama dengan daftar destinasi) untuk id terpilih."""
     if not destination_ids:
         return {}
     stmt = (

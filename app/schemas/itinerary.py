@@ -1,5 +1,3 @@
-"""Bentuk data itinerary & budget (SDD 7.7, 8.2)."""
-
 import re
 import uuid
 from datetime import date, datetime, time
@@ -11,7 +9,7 @@ from app.core.config import settings
 from app.schemas.destination import CategoryOut, CrowdInfo, DistrictOut, _crowd_snapshot
 from app.schemas.text import CONTROL_CHARS, clean_multiline, clean_single_line
 
-MAX_COST = 100_000_000  # per orang per item
+MAX_COST = 100_000_000
 MAX_BUDGET = 1_000_000_000_000
 
 

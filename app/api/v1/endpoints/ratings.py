@@ -1,5 +1,3 @@
-"""POST /destinations/:id/ratings (SDD 8.2, khusus User) dan daftar ulasan publik."""
-
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Response, status

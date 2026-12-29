@@ -1,5 +1,3 @@
-"""Daftar semua router API v1. Setiap endpoint mengikuti SDD bab 8.2."""
-
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
@@ -16,7 +14,6 @@ from app.api.v1.endpoints import (
 )
 from app.schemas.common import ErrorResponse
 
-# Contoh bentuk error untuk dokumentasi Swagger (/docs).
 _error = {"model": ErrorResponse}
 
 api_router = APIRouter(responses={400: _error, 401: _error, 403: _error, 404: _error, 422: _error})

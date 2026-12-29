@@ -13,8 +13,6 @@ def _utcnow() -> datetime:
 
 
 class Favorite(Base):
-    """Wisata favorit user (SDD 5.2). Satu baris per (user, destinasi)."""
-
     __tablename__ = "favorites"
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -23,7 +21,6 @@ class Favorite(Base):
     destination_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("destinations.id", ondelete="CASCADE"), primary_key=True
     )
-    # Kolom dari sql/002 (sudah ada di database lokal).
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
     )

@@ -1,22 +1,10 @@
-"""Fixture test: database SQLite di memori + Redis palsu (fakeredis).
-
-Setiap test mendapat database & Redis kosong, jadi test tidak saling memengaruhi.
-
-Uji ke PostgreSQL sungguhan (mis. container Docker kosong khusus test):
-    set TEST_DATABASE_URL=postgresql+psycopg2://postgres:PASS@localhost:5433/nusawis_test
-    venv/Scripts/python -m pytest -q
-SEMUA tabel di database itu dihapus & dibuat ulang. Jangan arahkan ke database berisi data.
-"""
-
 import os
 import tempfile
 
-# Harus diset sebelum app di-import (settings dibaca saat import).
 os.environ["DATABASE_URL"] = "sqlite://"
-os.environ["BCRYPT_ROUNDS"] = "4"  # hash cepat supaya test tidak lambat
+os.environ["BCRYPT_ROUNDS"] = "4"
 os.environ["SECRET_KEY"] = "test-secret-key-yang-cukup-panjang-untuk-hs256-0123456789"
-os.environ["COOKIE_SECURE"] = "false"  # TestClient memakai http://, bukan https://
-# Upload foto ke folder sementara, bukan ke media/ di repo.
+os.environ["COOKIE_SECURE"] = "false"
 os.environ["MEDIA_ROOT"] = tempfile.mkdtemp(prefix="nusawis-media-")
 os.environ["MEDIA_BASE_URL"] = "http://testserver/media"
 
@@ -44,7 +32,6 @@ def redis_client():
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
-# Sama dengan kolom GENERATED di database tim (SDD 5.6): nama bobot A, deskripsi bobot B.
 _SEARCH_VECTOR = """
 ALTER TABLE destinations DROP COLUMN search_vector;
 ALTER TABLE destinations ADD COLUMN search_vector tsvector GENERATED ALWAYS AS (

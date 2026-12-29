@@ -17,10 +17,6 @@ def _normalize_email(value: str) -> str:
 
 
 def _check_login_email(value: str) -> str:
-    """Seperti EmailStr, tapi domain `.test` diterima: akun dummy tim memakai `@nusawis.test`.
-
-    Hanya untuk login. Pendaftaran tetap memakai EmailStr, jadi akun `.test` baru tidak bisa dibuat.
-    """
     try:
         return validate_email(value.strip(), check_deliverability=False, test_environment=True).normalized
     except EmailNotValidError as exc:
@@ -62,7 +58,7 @@ def _validate_password_strength(value: str) -> str:
 
 
 class RegisterRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")  # tolak field asing seperti "role"
+    model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=2, max_length=100)
     email: EmailStr = Field(max_length=150)
@@ -103,7 +99,7 @@ class UserOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    email: str  # sudah divalidasi saat disimpan
+    email: str
     role: UserRole
     is_active: bool
     created_at: datetime
