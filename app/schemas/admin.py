@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models.destination import DataStatus
 from app.models.user import UserRole
@@ -167,7 +167,7 @@ class UserAdminOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    email: EmailStr
+    email: str
     role: UserRole
     is_active: bool
     created_at: datetime
@@ -178,7 +178,7 @@ class ManagerOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    email: EmailStr
+    email: str
     is_active: bool
 
 

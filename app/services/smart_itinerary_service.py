@@ -235,7 +235,7 @@ def regenerate(
 
 
 def reroll_item(
-    db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID, item_id: int, payload: ItemReroll
+    db: Session, user_id: uuid.UUID, itinerary_id: uuid.UUID, item_id: uuid.UUID, payload: ItemReroll
 ) -> SmartItineraryResult:
     """Ganti satu jadwal dengan wisata lain: jam mulai sama, tidak bentrok, tetap di budget."""
     candidates = load_plan_candidates(db, user_id)

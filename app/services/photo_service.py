@@ -14,8 +14,9 @@ from app.core.cache import RECO_CACHE_NAMESPACE, invalidate_namespace
 from app.core.config import settings
 from app.core.errors import Conflict, NotFound
 from app.core.storage import get_storage, read_image
+from app.crud import crud_operations
 from app.models.business import BusinessPhoto
-from app.models.destination import Destination
+from app.models.destination import DestinationPhoto
 from app.schemas.admin import PhotoAdminOut, PhotoUpdate
 from app.schemas.text import clean_single_line
 from app.schemas.user import UserOut
@@ -56,31 +57,49 @@ def _clean_caption(caption: str | None) -> str | None:
 
 # ---------------- Foto wisata ----------------
 #
-# Foto wisata disimpan di kolom destinations.photos (JSON array [{"url", "caption"}]).
-# Urutan array = urutan tampil, foto pertama = sampul. `id` foto = posisinya di array
-# (0, 1, 2, ...), jadi bisa bergeser setelah foto lain dihapus atau dipindah.
+# Satu foto = satu baris destination_photos (sql/001). `id` foto = id baris, jadi tidak berubah
+# walau foto lain dihapus atau dipindah. `sort_order` = posisi tampil (0, 1, 2, ...), 0 = sampul.
 
 
-def _photos(destination) -> list[dict]:
-    return [dict(p) for p in (destination.photos or []) if isinstance(p, dict)]
+def _photo_rows(db: Session, destination_id: uuid.UUID) -> list[DestinationPhoto]:
+    """Foto satu destinasi sesuai urutan tampil."""
+    return list(
+        db.scalars(
+            select(DestinationPhoto)
+            .where(DestinationPhoto.destination_id == destination_id)
+            .order_by(DestinationPhoto.sort_order, DestinationPhoto.id)
+        )
+    )
 
 
-def _photo_out(photos: list[dict]) -> list[PhotoAdminOut]:
-    return [
-        PhotoAdminOut(id=i, url=p.get("url", ""), caption=p.get("caption"), sort_order=i) for i, p in enumerate(photos)
-    ]
-
-
-def _destination(db: Session, user: UserOut, destination_id: uuid.UUID) -> Destination:
+def _locked_photo_rows(db: Session, user: UserOut, destination_id: uuid.UUID) -> list[DestinationPhoto]:
+    """Untuk perubahan: baris destinasi dikunci supaya batas jumlah & urutan tidak kacau
+    kalau dua orang mengubah foto wisata yang sama bersamaan."""
     ensure_can_manage(db, user, destination_id)
-    destination = db.get(Destination, destination_id, populate_existing=True)
-    if destination is None:
-        raise NotFound("Destinasi tidak ditemukan")
-    return destination
+    crud_operations.lock_destination(db, destination_id)
+    return _photo_rows(db, destination_id)
+
+
+def _renumber(rows: list[DestinationPhoto]) -> None:
+    """Rapikan sort_order jadi 0, 1, 2, ... sesuai urutan di list."""
+    for position, row in enumerate(rows):
+        row.sort_order = position
+
+
+def _photo_index(rows: list[DestinationPhoto], photo_id: int) -> int:
+    for index, row in enumerate(rows):
+        if row.id == photo_id:
+            return index
+    raise NotFound(PHOTO_NOT_FOUND)
+
+
+def _photo_out(row: DestinationPhoto, position: int) -> PhotoAdminOut:
+    return PhotoAdminOut(id=row.id, url=row.url, caption=row.caption, sort_order=position)
 
 
 def list_destination_photos(db: Session, user: UserOut, destination_id: uuid.UUID) -> list[PhotoAdminOut]:
-    return _photo_out(_photos(_destination(db, user, destination_id)))
+    ensure_can_manage(db, user, destination_id)
+    return [_photo_out(row, position) for position, row in enumerate(_photo_rows(db, destination_id))]
 
 
 def add_destination_photo(
@@ -92,71 +111,61 @@ def add_destination_photo(
     sort_order: int | None,
 ) -> PhotoAdminOut:
     """Tambah foto. sort_order kosong = paling belakang; 0 = jadi sampul."""
-    destination = _destination(db, user, destination_id)
-    photos = _photos(destination)
-    if len(photos) >= settings.DESTINATION_MAX_PHOTOS:
+    rows = _locked_photo_rows(db, user, destination_id)
+    if len(rows) >= settings.DESTINATION_MAX_PHOTOS:
         raise Conflict(f"Maksimal {settings.DESTINATION_MAX_PHOTOS} foto per wisata")
-    data, ext = read_image(upload)
-    storage = get_storage()
-    url = storage.save(data, ext, f"destinations/{destination_id}")
-    position = len(photos) if sort_order is None else min(sort_order, len(photos))
-    try:
-        photo = {"url": url}
-        if _clean_caption(caption):
-            photo["caption"] = _clean_caption(caption)
-        photos.insert(position, photo)
-        destination.photos = photos  # tetapkan list baru supaya perubahan JSON tersimpan
-        audit.record(db, entity_type="destination", entity_id=destination_id, action="ADD_PHOTO", actor_id=user.id,
-                     after={"position": position, "url": url})  # fmt: skip
-        db.commit()
-    except Exception:
-        db.rollback()
-        storage.delete(url)
-        raise
+    position = len(rows) if sort_order is None else min(sort_order, len(rows))
+
+    def build_row(url: str) -> DestinationPhoto:
+        row = DestinationPhoto(destination_id=destination_id, url=url, caption=_clean_caption(caption))
+        rows.insert(position, row)
+        _renumber(rows)  # ikut di transaksi yang sama dengan simpan foto baru
+        return row
+
+    row = _store(
+        db,
+        upload,
+        f"destinations/{destination_id}",
+        build_row,
+        entity_type="destination",
+        entity_id=destination_id,
+        actor_id=user.id,
+    )
     _invalidate_public_caches()
-    return _photo_out(photos)[position]
-
-
-def _photo_index(photos: list[dict], photo_id: int) -> int:
-    if not 0 <= photo_id < len(photos):
-        raise NotFound(PHOTO_NOT_FOUND)
-    return photo_id
+    return _photo_out(row, position)
 
 
 def update_destination_photo(
     db: Session, user: UserOut, destination_id: uuid.UUID, photo_id: int, payload: PhotoUpdate
 ) -> PhotoAdminOut:
     """Ubah keterangan, dan/atau pindahkan foto ke posisi `sort_order` (0 = sampul)."""
-    destination = _destination(db, user, destination_id)
-    photos = _photos(destination)
-    index = _photo_index(photos, photo_id)
-    before = {"position": index, "caption": photos[index].get("caption")}
+    rows = _locked_photo_rows(db, user, destination_id)
+    index = _photo_index(rows, photo_id)
+    row = rows.pop(index)
+    before = {"photo_id": photo_id, "caption": row.caption, "sort_order": index}
     changes = payload.model_dump(exclude_unset=True)
-    photo = photos.pop(index)
     if "caption" in changes:
-        if changes["caption"]:
-            photo["caption"] = changes["caption"]
-        else:
-            photo.pop("caption", None)
-    target = index if changes.get("sort_order") is None else min(changes["sort_order"], len(photos))
-    photos.insert(target, photo)
-    destination.photos = photos
+        row.caption = changes["caption"] or None
+    target = index if changes.get("sort_order") is None else min(changes["sort_order"], len(rows))
+    rows.insert(target, row)
+    _renumber(rows)
     audit.record(db, entity_type="destination", entity_id=destination_id, action="UPDATE_PHOTO", actor_id=user.id,
-                 before=before, after={"position": target, "caption": photo.get("caption")})  # fmt: skip
+                 before=before, after={"photo_id": photo_id, "caption": row.caption, "sort_order": target})  # fmt: skip
     db.commit()
     _invalidate_public_caches()
-    return _photo_out(photos)[target]
+    return _photo_out(row, target)
 
 
 def delete_destination_photo(db: Session, user: UserOut, destination_id: uuid.UUID, photo_id: int) -> None:
-    destination = _destination(db, user, destination_id)
-    photos = _photos(destination)
-    removed = photos.pop(_photo_index(photos, photo_id))
-    destination.photos = photos
+    rows = _locked_photo_rows(db, user, destination_id)
+    row = rows.pop(_photo_index(rows, photo_id))
+    url = row.url
     audit.record(db, entity_type="destination", entity_id=destination_id, action="DELETE_PHOTO", actor_id=user.id,
-                 before={"position": photo_id, "url": removed.get("url")})  # fmt: skip
+                 before={"photo_id": photo_id, "url": url})  # fmt: skip
+    db.delete(row)
+    _renumber(rows)
     db.commit()
-    get_storage().delete(removed.get("url"))  # URL luar (mis. hasil scraping) diabaikan storage
+    get_storage().delete(url)  # URL luar (mis. hasil scraping) diabaikan storage
     _invalidate_public_caches()
 
 

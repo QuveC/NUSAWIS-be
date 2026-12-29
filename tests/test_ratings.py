@@ -1,6 +1,7 @@
 """POST /destinations/:id/ratings dan fuzzy quality_score (SDD 7.4)."""
 
 import uuid
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -11,7 +12,7 @@ from app.models.destination import DataStatus, Destination
 from app.models.rating import Rating
 from app.models.user import User, UserRole
 from app.services.fuzzy_rating import quality_score, trapezoid
-from app.services.rating_service import recompute_all_quality_scores
+from app.services.rating_service import public_name, recompute_all_quality_scores
 from tests.helpers import API, auth_headers, error_of, seed_destinations
 
 
@@ -172,3 +173,91 @@ def test_recompute_all_quality_scores(db_session):
     assert target.avg_rating == Decimal("4.50")
     assert target.rating_count == 2
     assert float(target.quality_score) == quality_score(4.5, 2)
+
+
+# ---------------- Daftar ulasan publik ----------------
+
+
+def add_reviews(db, destination, count: int) -> None:
+    """`count` ulasan dari user berbeda; ulasan ke-0 paling lama."""
+    start = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    for i in range(count):
+        user = User(name=f"Pengulas Nomor{i}", email=f"pengulas{i}@example.com", password_hash="x")
+        db.add(user)
+        db.flush()
+        db.add(
+            Rating(
+                user_id=user.id,
+                destination_id=destination.id,
+                score=i % 5 + 1,
+                comment=f"Ulasan {i}",
+                created_at=start + timedelta(hours=i),
+            )
+        )
+    db.commit()
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [("Budi", "Budi"), ("Budi Santoso", "Budi S."), ("Budi Agus santoso", "Budi S.")],
+)
+def test_public_name_hides_last_name(name, expected):
+    assert public_name(name) == expected
+
+
+def test_reviews_are_public_newest_first_and_paginated(client, db_session):
+    dest = fresh_destination(db_session)
+    add_reviews(db_session, dest, 5)
+
+    first = client.get(url(dest.slug), params={"per_page": 2})
+    assert first.status_code == 200, first.text
+    assert first.json()["meta"] == {"page": 1, "per_page": 2, "total": 5}
+    pages = [client.get(url(dest.slug), params={"per_page": 2, "page": n}).json()["data"] for n in (1, 2, 3, 4)]
+    assert [[r["comment"] for r in p] for p in pages] == [
+        ["Ulasan 4", "Ulasan 3"],
+        ["Ulasan 2", "Ulasan 1"],
+        ["Ulasan 0"],
+        [],
+    ]
+
+
+def test_reviews_do_not_leak_personal_data(client, db_session):
+    dest = fresh_destination(db_session)
+    add_reviews(db_session, dest, 1)
+    user = db_session.scalar(select(User).where(User.email == "pengulas0@example.com"))
+
+    r = client.get(url(dest.slug))
+    [review] = r.json()["data"]
+    assert set(review) == {"id", "user_name", "score", "comment", "created_at", "is_mine"}
+    assert review["user_name"] == "Pengulas N."
+    for secret in (user.email, user.name, str(user.id)):
+        assert secret not in r.text
+
+
+def test_reviews_mark_only_my_own(client, db_session):
+    dest = fresh_destination(db_session)
+    add_reviews(db_session, dest, 1)
+    budi = auth_headers(client, "budi@example.com")
+    client.post(url(dest.id), json={"score": 4, "comment": "Punya saya"}, headers=budi)
+
+    mine = {r["comment"]: r["is_mine"] for r in client.get(url(dest.slug), headers=budi).json()["data"]}
+    assert mine == {"Punya saya": True, "Ulasan 0": False}
+    guest = client.get(url(dest.slug)).json()["data"]
+    assert [r["is_mine"] for r in guest] == [False, False]
+
+
+def test_reviews_empty_missing_and_unpublished(client, db_session):
+    dest = fresh_destination(db_session)
+    assert client.get(url(dest.slug)).json() == {"data": [], "meta": {"page": 1, "per_page": settings.PAGE_SIZE, "total": 0}}
+
+    db_session.execute(update(Destination).where(Destination.id == dest.id).values(status=DataStatus.DRAFT))
+    db_session.commit()
+    for slug in (dest.slug, "tidak-ada"):
+        r = client.get(url(slug))
+        assert r.status_code == 404 and error_of(r)["code"] == "NOT_FOUND"
+
+
+@pytest.mark.parametrize("params", [{"page": 0}, {"per_page": 0}, {"per_page": settings.MAX_PAGE_SIZE + 1}])
+def test_reviews_reject_invalid_pagination(client, db_session, params):
+    dest = fresh_destination(db_session)
+    assert client.get(url(dest.slug), params=params).status_code == 422

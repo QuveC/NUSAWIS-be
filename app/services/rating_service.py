@@ -1,7 +1,7 @@
 """Beri rating wisata (SDD 4.4, 5.3, 7.4).
 
 - Satu rating per user per wisata: memberi rating lagi = mengubah rating lama.
-- Hanya wisata PUBLISHED yang bisa dirating.
+- Hanya wisata PUBLISHED yang bisa dirating dan dilihat ulasannya.
 - Setiap rating dibuat/diubah, avg_rating, rating_count, dan quality_score (fuzzy)
   destinasi dihitung ulang dalam transaksi yang sama.
 """
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.cache import invalidate_user_recommendations
 from app.core.errors import NotFound
 from app.crud import crud_rating
-from app.schemas.rating import DestinationRatingSummary, RatingIn, RatingOut, RatingResult
+from app.schemas.rating import DestinationRatingSummary, RatingIn, RatingOut, RatingResult, ReviewOut
 from app.services.fuzzy_rating import quality_score
 
 DESTINATION_NOT_FOUND = "Destinasi tidak ditemukan"
@@ -55,6 +55,34 @@ def rate_destination(
         ),
     )
     return result, is_new
+
+
+def public_name(name: str) -> str:
+    """Nama yang aman ditampilkan ke publik: "Budi Santoso" -> "Budi S."."""
+    first, *rest = name.split()
+    return f"{first} {rest[-1][0].upper()}." if rest else first
+
+
+def list_reviews(db: Session, slug: str, viewer_id: uuid.UUID | None, *, page: int, per_page: int) -> dict:
+    """Ulasan satu wisata PUBLISHED untuk publik (bentuk Page[ReviewOut])."""
+    destination_id = crud_rating.published_id_by_slug(db, slug)
+    if destination_id is None:
+        raise NotFound(DESTINATION_NOT_FOUND)
+    rows = crud_rating.list_reviews(db, destination_id, page=page, per_page=per_page)
+    return {
+        "data": [
+            ReviewOut(
+                id=rating.id,
+                user_name=public_name(name),
+                score=rating.score,
+                comment=rating.comment,
+                created_at=rating.created_at,
+                is_mine=rating.user_id == viewer_id,
+            )
+            for rating, name in rows
+        ],
+        "meta": {"page": page, "per_page": per_page, "total": crud_rating.count_reviews(db, destination_id)},
+    }
 
 
 def recompute_all_quality_scores(db: Session) -> int:

@@ -24,6 +24,17 @@ class RatingOut(BaseModel):
     created_at: datetime = Field(description="Waktu pertama kali memberi rating")
 
 
+class ReviewOut(BaseModel):
+    """Satu ulasan untuk publik. Sengaja tanpa id user, email, dan nama lengkap."""
+
+    id: uuid.UUID
+    user_name: str = Field(description="Nama depan + inisial nama belakang", examples=["Budi S."])
+    score: int
+    comment: str | None
+    created_at: datetime = Field(description="Waktu pertama kali memberi rating")
+    is_mine: bool = Field(description="True kalau ulasan ini milik User yang sedang login")
+
+
 class DestinationRatingSummary(BaseModel):
     id: uuid.UUID
     avg_rating: float

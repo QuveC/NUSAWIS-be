@@ -77,6 +77,11 @@ def test_opening_hours_formats():
     assert opening_ranges(WEEKEND_HOURS, SATURDAY) == [(time(7), time(18))]
     assert opening_ranges({"setiap_hari": "09:00-21:00", "catatan": "booking H-1"}, MONDAY) == [(time(9), time(21))]
     assert opening_ranges({"check_in": "14:00", "check_out": "12:00"}, MONDAY) is None  # tidak dikenal
+    # Bentuk data lama di database
+    old = {"senin-jumat": {"buka": "08:00", "tutup": "17:00"}, "sabtu": {"buka": "07:00", "tutup": "18:00"}}
+    assert opening_ranges(old, MONDAY) == [(time(8), time(17))]
+    assert opening_ranges(old, SATURDAY) == [(time(7), time(18))]
+    assert opening_ranges({"setiap_hari": {"buka": "08:00"}}, MONDAY) is None  # tidak lengkap
     assert opening_ranges(None, MONDAY) is None
     # hari spesifik menimpa setiap_hari
     assert opening_ranges({"setiap_hari": "08:00-16:00", "senin": "tutup"}, MONDAY) == []

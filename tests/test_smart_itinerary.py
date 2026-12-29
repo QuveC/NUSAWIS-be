@@ -286,7 +286,7 @@ def test_regenerate_keep_item_ids(client, db_session, user):
     keep = body["items"][0]
     again = client.post(f"{URL}/{body['id']}/regenerate", json={"keep_item_ids": [keep["id"]], "seed": 5}, headers=user).json()
     assert keep["destination"]["id"] in {i["destination"]["id"] for i in again["items"]}
-    bad = client.post(f"{URL}/{body['id']}/regenerate", json={"keep_item_ids": [999999]}, headers=user)
+    bad = client.post(f"{URL}/{body['id']}/regenerate", json={"keep_item_ids": [str(uuid.uuid4())]}, headers=user)
     assert bad.status_code == 422
 
 
@@ -302,7 +302,7 @@ def test_reroll_single_item(client, db_session, user):
     assert after["destination"]["id"] not in others
     assert client.post(f"{URL}/{body['id']}/items/{target['id']}/reroll", headers=user).status_code == 200  # tanpa body
 
-    assert client.post(f"{URL}/{body['id']}/items/999999/reroll", headers=user).status_code == 404
+    assert client.post(f"{URL}/{body['id']}/items/{uuid.uuid4()}/reroll", headers=user).status_code == 404
     other = auth_headers(client, "other@example.com")
     assert client.post(f"{URL}/{body['id']}/items/{target['id']}/reroll", headers=other).status_code == 404
 

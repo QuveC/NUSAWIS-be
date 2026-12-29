@@ -158,7 +158,7 @@ class ItineraryDestination(BaseModel):
 
 
 class ItineraryItemOut(BaseModel):
-    id: int
+    id: uuid.UUID
     day_no: int
     date: date
     start_time: time | None
@@ -255,7 +255,7 @@ class ItineraryRegenerate(BaseModel):
     pace: Pace | None = None
     category_ids: list[int] | None = Field(default=None, max_length=10)
     district_ids: list[int] | None = Field(default=None, max_length=20)
-    keep_item_ids: list[int] = Field(default_factory=list, description="Jadwal AUTO yang tidak ikut diacak")
+    keep_item_ids: list[uuid.UUID] = Field(default_factory=list, description="Jadwal AUTO yang tidak ikut diacak")
     keep_manual: bool = Field(default=True, description="Jadwal yang ditambahkan manual tetap dipertahankan")
     seed: int | None = None
 

@@ -89,7 +89,8 @@ jalankan `venv\Scripts\activate` lagi (atau panggil langsung `venv\Scripts\pytho
    | 2 | `sql/006_itineraries.sql` | **Wajib.** Tabel itinerary & jadwal. Cek kolom dulu kalau tabelnya sudah ada (query di awal script) |
    | 3 | `sql/007_pengelola.sql` | **Wajib.** Penugasan Pengelola & log pengunjung + index |
    | 4 | `sql/008_admin_usaha_stats.sql` | **Wajib.** Soft delete wisata, data dasar, produk & foto usaha, log anonim, audit |
-   | 5 | `sql/dummy_data.sql` | Opsional. Data contoh: 50 wisata, 12 akun, rating, favorit, usaha |
+   | 5 | `sql/010_itinerary_cerdas.sql` | **Wajib**, juga untuk database baru. Kolom itinerary cerdas & tipe kolom itinerary. Tanpa ini fitur itinerary error 500 |
+   | 6 | `sql/dummy_data.sql` | Opsional. Data contoh: 50 wisata, 12 akun, rating, favorit, usaha |
 
 4. Kalau menjalankan data dummy, hitung skor kualitas fuzzy-nya (sekali saja):
 

@@ -138,7 +138,7 @@ def regenerate_itinerary(
 )
 def reroll_item(
     itinerary_id: uuid.UUID,
-    item_id: int,
+    item_id: uuid.UUID,
     payload: ItemReroll | None = None,
     user: UserOut = Depends(only_user),
     db: Session = Depends(get_db),

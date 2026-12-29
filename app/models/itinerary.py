@@ -1,6 +1,6 @@
 """Itinerary perjalanan milik user (SDD 5.2, 5.6, 7.7).
 
-Struktur tabel ada di sql/006_itineraries.sql. Kalau tabel di database berbeda,
+Struktur tabel ada di sql/006_itineraries.sql + sql/010_itinerary_cerdas.sql. Kalau tabel di database berbeda,
 samakan model ini dengan database (bukan sebaliknya tanpa script perubahan).
 """
 
@@ -108,8 +108,10 @@ class ItineraryItem(Base):
         CheckConstraint("source IN ('AUTO', 'MANUAL')", name="ck_itinerary_items_source"),
     )
 
-    # BIGSERIAL di Postgres; INTEGER di SQLite supaya tetap auto-increment saat test.
-    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    # UUID, sama dengan tabel di database tim (bukan BIGSERIAL).
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, default=uuid.uuid4, server_default=func.gen_random_uuid()
+    )
     itinerary_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("itineraries.id", ondelete="CASCADE"), nullable=False
     )

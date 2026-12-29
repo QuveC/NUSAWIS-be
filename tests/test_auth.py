@@ -1,9 +1,12 @@
 """Register, login (cookie), logout, profil, ganti password, format error."""
 
 import jwt
+import pytest
 
 from app.core.cache import user_cache_key
 from app.core.config import settings
+from app.core.security import hash_password
+from app.models.user import User, UserRole
 from tests.helpers import API, PASSWORD, auth_headers, error_of, login, register
 
 
@@ -49,6 +52,33 @@ def test_register_duplicate_email(client):
     r = register(client, email="TESTER@example.com")
     assert r.status_code == 409
     assert error_of(r) == {"code": "CONFLICT", "message": "Email sudah terdaftar", "details": {}}
+
+
+def test_seeded_test_domain_account_can_login(client, db_session):
+    """Akun dummy `@nusawis.test` sudah ada di database tim: login dan semua respons harus jalan."""
+    db_session.add(
+        User(name="Admin Dummy", email="admin@nusawis.test", password_hash=hash_password(PASSWORD), role=UserRole.ADMIN)
+    )
+    db_session.commit()
+
+    assert login(client, email="Admin@NUSAWIS.test", password="Salah#1234").status_code == 401
+    r = login(client, email=" Admin@NUSAWIS.test ")
+    assert r.status_code == 200, r.text
+    assert client.get(f"{API}/users/me").json()["email"] == "admin@nusawis.test"
+    accounts = client.get(f"{API}/users")
+    assert accounts.status_code == 200, accounts.text
+    assert "admin@nusawis.test" in [u["email"] for u in accounts.json()["data"]]
+
+
+def test_register_still_rejects_test_domain(client):
+    r = register(client, email="baru@nusawis.test")
+    assert r.status_code == 422 and "email" in error_of(r)["details"]
+
+
+@pytest.mark.parametrize("email", ["bukan-email", "a@b", "a@@nusawis.test", "a@localhost", "a@kantor.local", ""])
+def test_login_rejects_invalid_email(client, email):
+    r = login(client, email=email)
+    assert r.status_code == 422 and "email" in error_of(r)["details"]
 
 
 def test_wrong_password_and_unknown_email_same_message(client):

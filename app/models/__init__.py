@@ -33,10 +33,7 @@ __all__ = [
     "DataStatus",
     "Destination",
     "DestinationManager",
-<<<<<<< HEAD
     "DestinationPhoto",
-=======
->>>>>>> 4fc5b0e305ba0b832259e6e3662af2b43a56482a
     "District",
     "Favorite",
     "Itinerary",

@@ -77,7 +77,12 @@ def _days_of(key: str) -> set[int] | None:
 
 
 def _parse_range(value) -> tuple[time, time] | str | None:
-    """'08:00-17:00' -> (08:00, 17:00); 'tutup' -> 'closed'; format lain -> None."""
+    """'08:00-17:00' -> (08:00, 17:00); 'tutup' -> 'closed'; format lain -> None.
+
+    Data lama di database memakai {"buka": "08:00", "tutup": "17:00"}; artinya sama.
+    """
+    if isinstance(value, dict):
+        value = f"{value.get('buka')}-{value.get('tutup')}"
     if not isinstance(value, str):
         return None
     if value.strip().lower() in {"tutup", "libur", "closed"}:

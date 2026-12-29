@@ -1,8 +1,10 @@
 import re
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from email_validator import EmailNotValidError, validate_email
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.core.security import BCRYPT_MAX_BYTES
 from app.models.user import UserRole
@@ -12,6 +14,20 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 def _normalize_email(value: str) -> str:
     return value.strip().lower()
+
+
+def _check_login_email(value: str) -> str:
+    """Seperti EmailStr, tapi domain `.test` diterima: akun dummy tim memakai `@nusawis.test`.
+
+    Hanya untuk login. Pendaftaran tetap memakai EmailStr, jadi akun `.test` baru tidak bisa dibuat.
+    """
+    try:
+        return validate_email(value.strip(), check_deliverability=False, test_environment=True).normalized
+    except EmailNotValidError as exc:
+        raise ValueError("Format email tidak valid") from exc
+
+
+LoginEmail = Annotated[str, AfterValidator(_check_login_email)]
 
 
 def _validate_name(value: str) -> str:
@@ -58,7 +74,7 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr = Field(max_length=150)
+    email: LoginEmail = Field(max_length=150, json_schema_extra={"format": "email"})
     password: str = Field(min_length=1, max_length=128)
 
     _norm_email = field_validator("email")(_normalize_email)
@@ -87,7 +103,7 @@ class UserOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    email: EmailStr
+    email: str  # sudah divalidasi saat disimpan
     role: UserRole
     is_active: bool
     created_at: datetime
