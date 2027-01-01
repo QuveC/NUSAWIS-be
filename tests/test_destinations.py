@@ -58,7 +58,7 @@ def test_per_page_limit(client, db_session):
 # ---------------- Urutan & kelompok (SDD 7.2) ----------------
 
 
-def test_sort_options(client, db_session):
+def test_sort_options(client, db_session, redis_client):
     dests = seed_destinations(db_session)
     published = [d for d in dests if d.slug != "pantai-rahasia"]
     params = {"per_page": 50}
@@ -70,7 +70,13 @@ def test_sort_options(client, db_session):
     known = [p for p in prices if p is not None]
     assert known == sorted(known) and prices[-1] is None
 
-    prices = [i["price_min"] for i in get_list(client, sort="price_desc", **params)["data"]]
+    highest = next(d for d in published if d.price_min == 10_000)
+    highest.price_max = 900_000
+    db_session.commit()
+    redis_client.flushall()
+    items = get_list(client, sort="price_desc", **params)["data"]
+    assert items[0]["slug"] == highest.slug
+    prices = [i["price_max"] if i["price_max"] is not None else i["price_min"] for i in items]
     known = [p for p in prices if p is not None]
     assert known == sorted(known, reverse=True) and prices[-1] is None
 

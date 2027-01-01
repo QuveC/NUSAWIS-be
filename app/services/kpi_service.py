@@ -51,7 +51,7 @@ def dashboard_kpi(db: Session, user: UserOut, days: int) -> DashboardKpi:
     top = db.execute(
         select(Destination.id, Destination.name, Destination.slug, func.count(VisitLog.id).label("views"))
         .join(VisitLog, VisitLog.destination_id == Destination.id)
-        .where(VisitLog.day >= start, in_scope)
+        .where(VisitLog.day >= start, in_scope, Destination.deleted_at.is_(None))
         .group_by(Destination.id, Destination.name, Destination.slug)
         .order_by(func.count(VisitLog.id).desc(), Destination.name)
         .limit(10)

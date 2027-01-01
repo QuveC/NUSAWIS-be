@@ -103,6 +103,19 @@ def test_preferred_category_wins_over_slightly_better_score():
     assert all(s.destination_id.startswith("d02") for s in result.stops)
 
 
+def test_chosen_category_beats_liked_category_and_has_its_own_reason():
+    liked = [cand(i, category=1, score=0.9, liked_category=True) for i in range(20)]
+    chosen = [cand(100 + i, category=4, score=0.3) for i in range(4)]
+    shown = frozenset(c.id for c in chosen)
+    for seed in range(10):
+        result = plan_itinerary(
+            liked + chosen,
+            request(days=1, pace=2, seed=seed, preferred_categories=frozenset({4}), avoid=shown),
+        )
+        assert all(s.destination_id in shown for s in result.stops)
+        assert all("pilihanmu" in s.reason and "favoritmu" not in s.reason for s in result.stops)
+
+
 def test_opening_hours_are_respected():
     candidates = [
         cand(1, score=0.9, hours={"setiap_hari": "10:00-15:00"}),
@@ -217,7 +230,7 @@ def test_generate_itinerary(client, db_session, user):
 def test_generate_follows_liked_categories(client, db_session, user):
     body = generate(client, user, pace="SANTAI", category_ids=[2], budget_limit=1_000_000).json()
     assert {i["destination"]["category"]["id"] for i in body["items"]} == {2}
-    assert all("favoritmu" in i["reason"] for i in body["items"])
+    assert all("pilihanmu" in i["reason"] for i in body["items"])
 
 
 def test_generate_uses_favorites_without_explicit_preference(client, db_session, user):

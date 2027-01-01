@@ -77,6 +77,18 @@ def test_admin_kpi(client, db_session):
     assert client.get(f"{API}/dashboard/kpi", params={"days": 91}, headers=admin).status_code == 422
 
 
+def test_deleted_destination_leaves_ranking(client, db_session):
+    dests = seed_destinations(db_session)
+    admin = auth_headers(client, "admin@example.com", role=UserRole.ADMIN, db=db_session)
+    for slug in ("wisata-00", "wisata-00", "wisata-01"):
+        client.get(f"{API}/destinations/{slug}")
+    assert client.delete(f"{API}/destinations/{dests[0].id}", headers=admin).status_code in (200, 204)
+
+    kpi = client.get(f"{API}/dashboard/kpi", params={"days": 7}, headers=admin).json()
+    assert [t["slug"] for t in kpi["top_destinations"]] == ["wisata-01"]
+    assert kpi["views_per_day"][-1]["count"] == 3
+
+
 def test_pengelola_kpi_is_scoped(client, db_session):
     dests = seed_destinations(db_session)
     headers = auth_headers(client, "pengelola@example.com", role=UserRole.PENGELOLA, db=db_session)

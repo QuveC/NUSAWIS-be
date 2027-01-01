@@ -49,8 +49,13 @@ def is_postgres(db: Session) -> bool:
 def _search(db: Session, q: str, mode: SearchMode) -> tuple[ColumnElement[bool], ColumnElement]:
     if is_postgres(db):
         if mode == "trigram":
-            similarity = func.similarity(Destination.name, q)
-            return similarity > settings.TRIGRAM_THRESHOLD, cast(similarity, Double)
+            similarity = cast(func.similarity(Destination.name, q), Double)
+            word_similarity = cast(func.word_similarity(q, Destination.name), Double)
+            match = or_(
+                similarity > settings.TRIGRAM_THRESHOLD,
+                word_similarity >= settings.TRIGRAM_WORD_THRESHOLD,
+            )
+            return match, similarity + word_similarity
         query = func.websearch_to_tsquery(
             literal_column(f"'{settings.SEARCH_TS_CONFIG}'::regconfig"), q
         )
@@ -125,7 +130,7 @@ def _order_by(sort: SortOption, group_by: GroupOption | None, rank: ColumnElemen
     elif sort == "price_asc":
         keys += [Destination.price_min.asc().nulls_last()]
     elif sort == "price_desc":
-        keys += [Destination.price_min.desc().nulls_last()]
+        keys += [func.coalesce(Destination.price_max, Destination.price_min).desc().nulls_last()]
     elif sort == "rating":
         keys += [
             func.coalesce(Destination.avg_rating, 0).desc(),

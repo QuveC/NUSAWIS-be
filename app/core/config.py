@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     SEARCH_MAX_LENGTH: int = 100
     SEARCH_TS_CONFIG: str = "indonesian"
     TRIGRAM_THRESHOLD: float = 0.3
+    TRIGRAM_WORD_THRESHOLD: float = 0.5
     CROWD_STALE_HOURS: float = 6
     CROWD_SEDANG_RATIO: float = 0.40
     CROWD_RAMAI_RATIO: float = 0.75

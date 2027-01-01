@@ -19,7 +19,7 @@ FOOD_MINUTES = 60
 LUNCH_NOT_BEFORE = time(11, 30)
 LUNCH_NOT_AFTER = time(14, 0)
 
-PREFERRED_CATEGORY_BONUS = 0.25
+PREFERRED_CATEGORY_BONUS = 2.0
 PREFERRED_DISTRICT_BONUS = 0.10
 SAME_DISTRICT_BONUS = 0.08
 RECENTLY_SHOWN_PENALTY = 0.6
@@ -140,7 +140,9 @@ def reason_for(
     candidate: PlanCandidate, request: PlanRequest, anchor_district: int | None, *, lunch: bool = False
 ) -> str:
     reasons = []
-    if candidate.category_id in request.preferred_categories or candidate.liked_category:
+    if candidate.category_id in request.preferred_categories:
+        reasons.append("Sesuai kategori pilihanmu")
+    elif candidate.liked_category and not request.preferred_categories:
         reasons.append("Sesuai kategori favoritmu")
     if candidate.quality >= 0.7:
         reasons.append("Kualitas tinggi")
@@ -165,7 +167,9 @@ def _weighted_pick(options: list[tuple[PlanCandidate, float]], rng: random.Rando
 
 
 def food_lover(candidate: PlanCandidate, request: PlanRequest) -> bool:
-    return candidate.category_id in request.preferred_categories or candidate.liked_category
+    if request.preferred_categories:
+        return candidate.category_id in request.preferred_categories
+    return candidate.liked_category
 
 
 def usable(candidate: PlanCandidate, request: PlanRequest) -> bool:

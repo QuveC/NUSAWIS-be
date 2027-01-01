@@ -6,6 +6,7 @@ pydantic-settings
 bcrypt
 PyJWT
 email-validator
+dnspython>=2.9.2
 alembic
 pytest
 httpx
